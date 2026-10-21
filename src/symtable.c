@@ -74,3 +74,4 @@ void symbtable_scope_pop(Symtable *st) {
   hashtable_destroy(st->scopes[st->count], NULL);
   st->scopes[st->count] = NULL:
 }
+// nedokoncene
