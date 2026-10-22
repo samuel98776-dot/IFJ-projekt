@@ -33,7 +33,7 @@ typedef struct {
 
 typedef struct {
   DataType return_type;
-  int param_count;
+  size_t param_count;
   DataType *param_types;
   bool is_defined;
   bool is_main;
