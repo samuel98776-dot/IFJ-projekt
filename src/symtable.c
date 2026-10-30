@@ -12,13 +12,12 @@
 #include <stdlib.h>
 
 struct Symtable {
-  HashTable **scopes;
+  Htable **scopes;
   size_t count;
   size_t capacity;
 };
 
 #define SCOPES_INITIAL_CAPACITY 8
-#define SCOPES_INITIAL_HASHTABLE_CAPACITY 16
 
 static void symbol_free(void *value) {
   Symbol *symbol = (Symbol *)value;
@@ -32,7 +31,7 @@ static void symbol_free(void *value) {
   free(symbol);
 }
 
-static Symbol *table_insert(HashTable *table, const char *name, Symbol sym) {
+static Symbol *table_insert(Htable *table, const char *name, Symbol sym) {
   if (hashtable_search(table, name) != NULL) {
     return NULL;
   }
@@ -43,7 +42,7 @@ static Symbol *table_insert(HashTable *table, const char *name, Symbol sym) {
   }
   *new_sym = sym;
 
-  if (hashtable_insert(table, name, new_sym) == false) {
+  if (hashtable_insert(table, name, new_sym) != HT_INSERTED) {
     free(new_sym);
     return NULL;
   }
@@ -74,7 +73,7 @@ Symtable *symtable_create(void) {
 
 bool symtable_scope_push(Symtable *st) {
   if (st->count == st->capacity) {
-    HashTable **new_scopes =
+    Htable **new_scopes =
         realloc(st->scopes, st->capacity * 2 * sizeof *st->scopes);
     if (new_scopes == NULL) {
       return false;
@@ -83,7 +82,7 @@ bool symtable_scope_push(Symtable *st) {
     st->scopes = new_scopes;
     st->capacity = st->capacity * 2;
   }
-  HashTable *hashtable = hashtable_create(SCOPES_INITIAL_HASHTABLE_CAPACITY);
+  Htable *hashtable = hashtable_create();
   if (hashtable == NULL) {
     return false;
   }
