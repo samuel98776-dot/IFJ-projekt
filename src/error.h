@@ -31,7 +31,7 @@ typedef enum {
 #define RUNTIME_ERROR 40
 
 // vezme chybovy kod, Vypise ERROR hlasku, uvolni pamat, ukonci preklad
-_Noreturn void error_exit(error_code_t code, int line, const char *fmt, ...);
+_Noreturn void error_exit(error_code_t code, size_t line, const char *fmt, ...);
 
 // nastavi funkciu, ktora pred ukoncenim uvolni pamat prekladaca
 void error_register_cleanup(void (*fn)(void));

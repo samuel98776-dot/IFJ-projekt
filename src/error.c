@@ -22,7 +22,8 @@ void error_register_cleanup(void (*fn)(void)) { cleanup_fn = fn; }
 //"...." argumenty nemaju mena -> vypisuju pomocou vfprintf cez va_list
 // celanup_fn vynulujeme aby sa nezacyklila v pripade ze skonci chybou
 
-_Noreturn void error_exit(error_code_t code, int line, const char *fmt, ...) {
+_Noreturn void error_exit(error_code_t code, size_t line, const char *fmt,
+                          ...) {
 
   fflush(stdout);
 
@@ -51,7 +52,7 @@ _Noreturn void error_exit(error_code_t code, int line, const char *fmt, ...) {
 // bajt -> NULL je vzdy zlyhanie
 
 void *error_malloc(size_t size) {
-  
+
   void *ptr = malloc(size == 0 ? 1 : size);
   if (ptr == NULL) {
     error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nepodarilo sa alokovat %zu B",
