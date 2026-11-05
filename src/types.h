@@ -1,8 +1,8 @@
-//Project: Implementation of a compiler for the imperative language IFJ26
+// Project: Implementation of a compiler for the imperative language IFJ26
 //
-//File: types.h
+// File: types.h
 //
-//Authors:
+// Authors:
 //	Matej Nunhardt (xnunham00)
 
 #ifndef TYPES_H
@@ -18,4 +18,4 @@ typedef enum {
   TYPE_ANY      // any type
 } DataType;
 
-#endif //TYPES_H
+#endif // TYPES_H
