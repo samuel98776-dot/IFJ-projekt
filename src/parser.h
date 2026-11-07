@@ -5,14 +5,14 @@
 // Authors:
 //	Anton Kučík (xkucika00)
 
+#include "ast.h"
 #include "error.h"
 #include "scanner.h"
-
 #ifndef PARSER_H
 #define PARSER_H
 
 #include "scanner.h"
 
-void parser_program(scanner_t *scanner);
+void parse_program(scanner_t *scanner, Node **root);
 
 #endif

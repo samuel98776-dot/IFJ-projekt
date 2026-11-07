@@ -6,8 +6,9 @@
 //	Anton Kučík (xkucika00)
 
 #include "parser.h"
+#include "ast.h"
 #include "error.h"
-
+#include <stdlib.h>
 #include <string.h>
 
 static scanner_t *scan = NULL;
@@ -30,28 +31,28 @@ static void expected_type(TokenType type, const char *constant) {
 // --------------Grammar rules -------------------
 
 static void prolog(void);
-static void function_list(void);
-static void function_definition(void);
-static void parameters(void);
-static void annotation(void);
+static void function_list(Node *program);
+static Node *function_definition(void);
+static void parameters(Param **params, size_t *count);
+static bool annotation(void);
 static void optional_eol(void);
-static void fnc_body(void);
-static void type(void);
-static void return_type(void);
-static void if_construct(void);
-static void while_construct(void);
-static void block(void);
-static void statement(void);
-static void statement_list(void);
-static void simple_statement(void);
-static void simple_line(void);
-static void rest_after_identifier(void);
-static void expression_or_call(void);
-static void arguments(void);
-static void argument(void);
-static void optional_type(void);
-static void expression(void);
-static void expression_rest(void);
+static Node *fnc_body(void);
+static DataType type(void);
+static DataType return_type(void);
+static Node *if_construct(void);
+static Node *while_construct(void);
+static Node *block(void);
+static void statement(Node *block_);
+static void statement_list(Node *block_);
+static Node *simple_statement(void);
+static void simple_line(Node *block_);
+static Node *rest_after_identifier(const char *name, size_t line);
+static Node *expression_or_call(void);
+static void arguments(Node *call);
+static Node *argument(void);
+static DataType optional_type(void);
+static Node *expression(void);
+static Node *expression_rest(Node *first);
 
 // FUNCTIONS
 
@@ -71,33 +72,36 @@ static void prolog(void) {
   expected_type(TOK_EOL, "'koniec riadku za prologom'");
 }
 
-static void function_list(void) {
+static void function_list(Node *program) {
 
   while (token.type == TOK_MAIN_ANNOTATION || token.type == TOK_DEF) {
-    function_definition();
+    node_list_append(&program->data.program.functions, function_definition());
   }
 }
 
-static void function_definition(void) {
+static Node *function_definition(void) {
 
-  annotation();
+  size_t line = token.line;
+  bool is_main = annotation();
   expected_type(TOK_DEF, "'def'");
-  expected_type(TOK_IDENTIFIER, "meno funkcie");
-  expected_type(TOK_L_PTHESIS, "'('");
-  parameters();
-  expected_type(TOK_R_PTHESIS, "')'");
-  return_type();
-  expected_type(TOK_ASSIGN, "'='");
-  fnc_body();
-}
-
-static void annotation(void) {
-
-  if (token.type == TOK_MAIN_ANNOTATION) {
-    advance();
-    optional_eol();
+  if (token.type != TOK_IDENTIFIER) {
+    error_exit(ERR_SYNTAX, (int)token.line, "Ocakavane bolo meno funkcie");
   }
-  return;
+  char *name = error_strdup(token.value.string);
+  advance();
+  expected_type(TOK_L_PTHESIS, "'('");
+  Param *params = NULL;
+  size_t param_count = 0;
+  parameters(&params, &param_count);
+  expected_type(TOK_R_PTHESIS, "')'");
+  DataType return_ = return_type();
+  expected_type(TOK_ASSIGN, "'='");
+  Node *body = fnc_body();
+  Node *node =
+      ast_new_func_def(name, params, param_count, return_, is_main, body);
+  node->line = line;
+  free(name);
+  return node;
 }
 
 static void optional_eol(void) {
@@ -108,34 +112,30 @@ static void optional_eol(void) {
   return;
 }
 
-static void return_type(void) {
+static void parameters(Param **params, size_t *count) {
 
-  if (token.type == TOK_COLON) {
-    advance();
-    type();
-  }
-  return;
-}
-
-static void type(void) {
-
-  if (token.type == TOK_INT || token.type == TOK_DOUBLE ||
-      token.type == TOK_STRING || token.type == TOK_UNIT) {
-    advance();
-  } else {
-    error_exit(ERR_SYNTAX, (int)token.line, "bol ocakavany typ");
-  }
-}
-
-static void parameters(void) {
-
+  Param *arr = NULL;
+  size_t n = 0;
+  size_t cap = 0;
   if (token.type == TOK_R_PTHESIS) {
     return;
   } else {
     while (token.type != TOK_R_PTHESIS) {
-      expected_type(TOK_IDENTIFIER, "meno parametra");
+      if (token.type != TOK_IDENTIFIER) {
+        error_exit(ERR_SYNTAX, (int)token.line,
+                   "Ocakavane bolo meno parametra");
+      }
+      char *pname = error_strdup(token.value.string);
+      advance();
       expected_type(TOK_COLON, "':'");
-      type();
+      DataType ptype = type();
+      if (n == cap) {
+        cap = (cap == 0) ? 4 : cap * 2;
+        arr = error_realloc(arr, cap * sizeof *arr);
+      }
+      arr[n].name = pname;
+      arr[n].type = ptype;
+      n++;
       if (token.type != TOK_COMMA) {
         break;
       } else {
@@ -146,112 +146,158 @@ static void parameters(void) {
       }
     }
   }
+  *params = arr;
+  *count = n;
 }
 
-static void fnc_body(void) {
+static Node *fnc_body(void) {
 
   if (token.type == TOK_EOL) {
     advance();
-    block();
-    return;
+    return block();
   }
-  expression_or_call();
+  Node *body = expression_or_call();
   expected_type(TOK_EOL, "Koniec riadku za telom funkcie");
+  return body;
 }
 
-static void block(void) {
-
+static Node *block(void) {
+  size_t line = token.line;
   expected_type(TOK_INDENT, "odsadenie bloku");
-  statement_list();
+  Node *block_ = ast_new_block();
+  block_->line = line;
+  statement_list(block_);
   expected_type(TOK_DEDENT, "koniec bloku");
+  return block_;
 }
 
-static void statement_list(void) {
+static void statement_list(Node *block_) {
 
   do {
-    statement();
+    statement(block_);
   } while (token.type != TOK_DEDENT);
 }
 
-static void statement(void) {
+static void statement(Node *block_) {
   if (token.type == TOK_IF) {
-    if_construct();
+    node_list_append(&block_->data.block.statements, if_construct());
   } else if (token.type == TOK_WHILE) {
-    while_construct();
+    node_list_append(&block_->data.block.statements, while_construct());
   } else {
-    simple_line();
+    simple_line(block_);
   }
 }
 
-static void simple_line(void) {
+static void simple_line(Node *block_) {
 
-  simple_statement();
+  node_list_append(&block_->data.block.statements, simple_statement());
   while (token.type == TOK_SEMICOLON) {
     advance();
-    simple_statement();
+    node_list_append(&block_->data.block.statements, simple_statement());
   }
   expected_type(TOK_EOL, "koniec riadku");
 }
 
-static void simple_statement(void) {
+static Node *simple_statement(void) {
+
+  size_t line = token.line;
 
   if (token.type == TOK_VAL || token.type == TOK_VAR) {
+    bool is_mutable = (token.type == TOK_VAR);
     advance();
-    expected_type(TOK_IDENTIFIER, "meno premennej");
-    optional_type();
+
+    if (token.type != TOK_IDENTIFIER) {
+      error_exit(ERR_SYNTAX, (int)token.line, "Ocakavane bolo meno premennej");
+    }
+
+    char *name = error_strdup(token.value.string);
+    advance();
+    DataType declared = optional_type();
     expected_type(TOK_ASSIGN, "'='");
-    expression_or_call();
+    Node *init = expression_or_call();
+    Node *node = ast_new_var_def(name, is_mutable, declared, init);
+    free(name);
+    node->line = line;
+    return node;
+
   } else if (token.type == TOK_RETURN) {
     advance();
-    if (token.type == TOK_EOL || token.type == TOK_SEMICOLON) {
-      return;
-    } else {
-      expression_or_call();
+    Node *value = NULL;
+    if (token.type != TOK_EOL && token.type != TOK_SEMICOLON) {
+      value = expression_or_call();
     }
+    Node *node = ast_new_return(value);
+    node->line = line;
+    return node;
+
   } else if (token.type == TOK_IDENTIFIER) {
+    char *name = error_strdup(token.value.string);
     advance();
-    rest_after_identifier();
+    Node *node = rest_after_identifier(name, line);
+    free(name);
+    return node;
   } else {
-    expression();
+    Node *node = ast_new_expr_stmt(expression());
+    node->line = line;
+    return node;
   }
 }
 
-static void rest_after_identifier(void) {
+static Node *rest_after_identifier(const char *name, size_t line) {
 
   if (token.type == TOK_ASSIGN) {
     advance();
-    expression_or_call();
+    Node *value = expression_or_call();
+    Node *node = ast_new_assign(name, value);
+    node->line = line;
+    return node;
 
   } else if (token.type == TOK_L_PTHESIS) {
     advance();
-    arguments();
+    Node *call = ast_new_call(name);
+    call->line = line;
+    arguments(call);
     expected_type(TOK_R_PTHESIS, "')'");
+    Node *node = ast_new_expr_stmt(call);
+    node->line = line;
+    return node;
   } else {
-    expression_rest();
+    Node *first = ast_new_var(name);
+    first->line = line;
+    Node *node = ast_new_expr_stmt(expression_rest(first));
+    node->line = line;
+    return node;
   }
 }
 
-static void expression_or_call(void) {
+static Node *expression_or_call(void) {
   if (token.type == TOK_IDENTIFIER) {
+    size_t line = token.line;
+    char *name = error_strdup(token.value.string);
     advance();
     if (token.type == TOK_L_PTHESIS) {
       advance();
-      arguments();
+      Node *call = ast_new_call(name);
+      call->line = line;
+      free(name);
+      arguments(call);
       expected_type(TOK_R_PTHESIS, "')'");
-      return;
+      return call;
     }
-    expression_rest();
-    return;
+    Node *first = ast_new_var(name);
+    first->line = line;
+    free(name);
+    return expression_rest(first);
   }
-  expression();
+  return expression();
 }
 
-static void arguments(void) {
+static void arguments(Node *call) {
   if (token.type == TOK_R_PTHESIS) {
     return;
   } else {
     while (token.type != TOK_R_PTHESIS) {
-      argument();
+      node_list_append(&call->data.call.args, argument());
       if (token.type != TOK_COMMA) {
         break;
       } else {
@@ -264,48 +310,67 @@ static void arguments(void) {
   }
 }
 
-static void argument(void) {
-  if (token.type == TOK_IDENTIFIER || token.type == TOK_WHOLE_NUM ||
-      token.type == TOK_DECIMAL_NUM || token.type == TOK_STRING_LIT) {
+static Node *argument(void) {
+
+  size_t line = token.line;
+  Node *node;
+
+  if (token.type == TOK_IDENTIFIER) {
+    node = ast_new_var(token.value.string);
+    advance();
+  } else if (token.type == TOK_WHOLE_NUM) {
+    Literal lit = {.type = TYPE_INT, .value.int_val = token.value.whole_num};
+    node = ast_new_literal(lit);
+    advance();
+  } else if (token.type == TOK_DECIMAL_NUM) {
+    Literal lit = {.type = TYPE_DOUBLE,
+                   .value.double_val = token.value.decimal_num};
+    node = ast_new_literal(lit);
+    advance();
+  } else if (token.type == TOK_STRING_LIT) {
+    Literal lit = {.type = TYPE_STRING, .value.string_val = token.value.string};
+    node = ast_new_literal(lit);
     advance();
   } else if (token.type == TOK_L_PTHESIS) {
     advance();
     expected_type(TOK_R_PTHESIS, "')'");
+    Literal lit = {.type = TYPE_UNIT};
+    node = ast_new_literal(lit);
   } else {
     error_exit(ERR_SYNTAX, (int)token.line, "ocakaval sa argument");
   }
+  node->line = line;
+  return node;
 }
 
-static void optional_type(void) {
-
-  if (token.type == TOK_COLON) {
-    advance();
-    type();
-  }
-  return;
-}
-
-static void if_construct(void) {
-
+static Node *if_construct(void) {
+  size_t line = token.line;
   expected_type(TOK_IF, "'if'");
-  expression();
+  Node *cond = expression();
   expected_type(TOK_THEN, "'then'");
-  expected_type(TOK_EOL, "koniec riadku za 'then'");
-  block();
+  expected_type(TOK_EOL, "koniec riadku za then");
+  Node *then_block = block();
   expected_type(TOK_ELSE, "'else'");
-  expected_type(TOK_EOL, "koniec riadku za 'else'");
-  block();
+  expected_type(TOK_EOL, "koniec riadku za else");
+  Node *else_block = block();
+  Node *node = ast_new_if(cond, then_block, else_block);
+  node->line = line;
+  return node;
 }
 
-static void while_construct(void) {
+static Node *while_construct(void) {
+  size_t line = token.line;
   expected_type(TOK_WHILE, "'while'");
-  expression();
+  Node *cond = expression();
   expected_type(TOK_DO, "'do'");
-  expected_type(TOK_EOL, "koniec riadku za 'do'");
-  block();
+  expected_type(TOK_EOL, "koniec riadku za do");
+  Node *body = block();
+  Node *node = ast_new_while(cond, body);
+  node->line = line;
+  return node;
 }
 
-static void expression(void) {
+static Node *expression(void) {
   if (token.type == TOK_IDENTIFIER || token.type == TOK_WHOLE_NUM ||
       token.type == TOK_DECIMAL_NUM || token.type == TOK_STRING_LIT ||
       token.type == TOK_L_PTHESIS || token.type == TOK_PLUS ||
@@ -319,23 +384,74 @@ static void expression(void) {
   } else {
     error_exit(ERR_SYNTAX, (int)token.line, "bol ocakavany vyraz");
   }
+
+  return NULL;
 }
 
-static void expression_rest(void) {
+static Node *expression_rest(Node *first) {
   while (token.type != TOK_EOL && token.type != TOK_SEMICOLON &&
          token.type != TOK_THEN && token.type != TOK_DO &&
          token.type != TOK_EOF) {
     advance();
   }
+  return first;
 }
 
-void parse_program(scanner_t *scanner) {
+void parse_program(scanner_t *scanner, Node **root) {
 
   scan = scanner;
   token = get_next_token(scan);
-
+  Node *program = ast_new_program();
+  program->line = token.line;
+  *root = program;
   prolog();
-  function_list();
+  function_list(program);
 
   expected_type(TOK_EOF, "koniec suboru");
+}
+
+static DataType type(void) {
+  if (token.type == TOK_INT) {
+    advance();
+    return TYPE_INT;
+  } else if (token.type == TOK_DOUBLE) {
+    advance();
+    return TYPE_DOUBLE;
+  } else if (token.type == TOK_STRING) {
+    advance();
+    return TYPE_STRING;
+  } else if (token.type == TOK_UNIT) {
+    advance();
+    return TYPE_UNIT;
+  } else {
+    error_exit(ERR_SYNTAX, (int)token.line, "bol ocakavany datovy typ");
+  }
+}
+
+static DataType return_type(void) {
+  if (token.type == TOK_COLON) {
+    advance();
+    return type();
+  } else {
+    return TYPE_UNKNOWN;
+  }
+}
+
+static DataType optional_type(void) {
+  if (token.type == TOK_COLON) {
+    advance();
+    return type();
+  } else {
+    return TYPE_UNKNOWN;
+  }
+}
+
+static bool annotation(void) {
+  if (token.type == TOK_MAIN_ANNOTATION) {
+    advance();
+    optional_eol();
+    return true;
+  } else {
+    return false;
+  }
 }
