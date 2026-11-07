@@ -105,7 +105,7 @@ Node *ast_new_literal(Literal lit) {
 
   if (lit.type == TYPE_STRING) {
     node->data.literal.lit.value.string_val =
-    error_strdup(node->data.literal.lit.value.string_val);
+        error_strdup(node->data.literal.lit.value.string_val);
   }
   return node;
 }
@@ -132,7 +132,8 @@ bool node_list_append(NodeList *list, Node *node) {
       new_capacity = list->capacity * 2;
     }
 
-    list->items = error_realloc(list->items, new_capacity * sizeof *list->items);
+    list->items =
+        error_realloc(list->items, new_capacity * sizeof *list->items);
     list->capacity = new_capacity;
   }
   list->items[list->count] = node;
