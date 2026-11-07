@@ -8,25 +8,24 @@
 #ifndef STACK_H
 #define STACK_H
 
-#include <stdio.h>
 #include <stdbool.h>
-#include <stdlib.h>
+#include <stddef.h>
 
-typedef struct stack_node {
-    void *data;
-    struct stack_node *next;
-} stack_node_t;
+typedef struct StackNode {
+  void *data;
+  struct StackNode *next;
+} StackNode;
 
 typedef struct {
-    stack_node_t *top;
-    int size;               //number of elements in stack
-} stack_t;
+  StackNode *top;
+  size_t size; // number of elements in stack
+} Stack;
 
 /**
  * @brief Initializes new stack
  * @return Pointer to newly created stack
  */
-stack_t *stack_init(void);
+Stack *stack_init(void);
 
 /**
  * @brief Pushes element on top of stack
@@ -34,32 +33,39 @@ stack_t *stack_init(void);
  * @param data Data to push
  * @return True when successful, false when the allocation fails
  */
-bool stack_push(stack_t *s_ptr, void *data);
+bool stack_push(Stack *s_ptr, void *data);
 
 /**
  * @brief Pops an element from stack
  * @param s_ptr Pointer to stack
  * @return Data from top
  */
-void *stack_pop(stack_t *s_ptr);
+void *stack_pop(Stack *s_ptr);
+
+/**
+ * @brief Return the element on top of the stack without removing it
+ * @param s_ptr Pointer to stack
+ * @return Data from top or NULL if the stack is empty
+ */
+void *stack_top(const Stack *s_ptr);
 
 /**
  * @brief Looks if the stack is empty
  * @param s_ptr Pointer to stack
  * @return True if empty
  */
-bool stack_is_empty(const stack_t *s_ptr);
+bool stack_is_empty(const Stack *s_ptr);
 
 /**
  * @brief Frees and cancels the stack
  * @param s_ptr Pointer to stack
  */
-void stack_free(stack_t *s_ptr);
+void stack_free(Stack *s_ptr);
 
 /**
- * @brief Clears the stack without deleting it 
+ * @brief Clears the stack without deleting it
  * @param s_ptr Pointer to stack
  */
-void stack_clear(stack_t *s_ptr);
+void stack_clear(Stack *s_ptr);
 
-#endif
+#endif // STACK_H
