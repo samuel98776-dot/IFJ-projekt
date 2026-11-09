@@ -105,6 +105,199 @@ static PsaSymbol token_to_symbol(const token_t *tok, bool prev_operand){
             return PSA_ID;
         default:
             return PSA_END;
+    }
+}
 
+static PsaItem *top_terminal(Stack *s){
+    StackNode *node = s->top;
+    while(node != NULL){
+        PsaItem *item = (PsaItem *)node->data;
+        if(item->kind == ITEM_TERM) {
+            return item;
+        }
+        node = node->next;
+    }
+    return NULL;
+}
+
+static void push_mark(Stack *s){
+    PsaItem *mark = item_new(ITEM_MARK, PSA_END, OP_PLUS, NULL);
+    PsaItem *top = (PsaItem *)s->top->data;
+
+    if(top->kind == ITEM_TERM){
+        stack_push(s, mark);
+        return;
+    }
+    StackNode *prev = s->top;
+    StackNode *node = s->top->next;
+    while(((PsaItem *)node->data)->kind != ITEM_TERM){
+        prev = node;
+        node = node->next;
+    }
+    StackNode *new_node = error_malloc(sizeof *new_node);
+    new_node->data = mark;
+    new_node->next = node;
+    prev->next = new_node;
+    s->size++;
+}
+
+static void reduce(Stack *s, size_t line){
+    PsaItem *items[3];
+    size_t n = 0;
+
+    while(true) {
+        PsaItem *item = (PsaItem *)stack_pop(s);
+
+        if(item->kind == ITEM_MARK){
+            free(item);
+            break;
+        }
+        else if(n >= 3){
+            error_exit(ERR_SYNTAX, line, "Syntax error in expression");
+        }
+        else{
+            items[n] = item;
+            n++;
+        }
+    }
+
+    Node *result = NULL;
+
+    if(n == 1 && items[0]->kind == ITEM_TERM && items[0]->sym == PSA_ID){
+        // rule 16: E -> i
+        result = items[0]->node;
+    }
+    else if(n == 2 && items[1]->kind == ITEM_TERM &&
+            items[1]->sym == PSA_UNARY && items[0]->kind == ITEM_EXPR){
+        // rules 13, 14: E -> -E, E -> !E        
+        result = ast_new_unop(items[1]->op, items[0]->node);
+    }
+    else if(n == 3 && items[2]->kind == ITEM_EXPR &&
+            items[1]->kind == ITEM_TERM && items[1]->sym <= PSA_OR &&
+            items[0]->kind == ITEM_EXPR) {
+        // rules 1-12: E -> E op E 
+        result = ast_new_binop(items[1]->op, items[2]->node, items[0]->node);
+        }
+    else if(n == 3 && items[2]->kind == ITEM_TERM && 
+            items[2]->sym == PSA_LPAR && items[1]->kind == ITEM_EXPR &&
+            items[0]->kind == ITEM_TERM && items[0]->sym == PSA_RPAR){
+        //rules 15: E -> (E)    
+        result = items[1]->node;
+    }
+    else{
+        error_exit(ERR_SYNTAX, line, "No rule matched");
+    }
+
+    for(size_t i = 0; i < n; i++){
+        free(items[i]);
+    }
+    stack_push(s, item_new(ITEM_EXPR, PSA_END, OP_PLUS, result));
+}
+
+static Operator token_to_operator(const token_t *tok, PsaSymbol sym){
+    switch(tok->type){
+        case TOK_PLUS:
+            return OP_PLUS;
+        case TOK_MINUS:
+            if(sym == PSA_UNARY){
+                return OP_NEG;
+            }
+            else{
+                return OP_MINUS;
+            } 
+        case TOK_MULTIPLY:
+            return OP_MUL;
+        case TOK_DIVIDE:
+            return OP_DIV;
+        case TOK_LESS:
+            return OP_LESS;
+        case TOK_LESSQ:
+            return OP_LESS_EQ;
+        case TOK_MORE:
+            return OP_GREATER;
+        case TOK_MOREQ:
+            return OP_GREATER_EQ;
+        case TOK_EQUAL:
+            return OP_EQUAL;
+        case TOK_UNEQUAL:
+            return OP_NOT_EQUAL;
+        case TOK_AND:
+            return OP_AND;
+        case TOK_OR:
+            return OP_OR;
+        case TOK_EMARK:
+            return OP_NOT;
+        default:
+            return OP_PLUS;
+    }
+}
+
+static Node *make_operand(const token_t *tok){
+    Node *node = NULL;
+    Literal lit;
+    switch(tok->type){
+        case TOK_IDENTIFIER:
+            node = ast_new_var(tok->value.string);
+            break;
+        case TOK_WHOLE_NUM:
+            lit.type = TYPE_INT;
+            lit.value.int_val = tok->value.whole_num;
+            node = ast_new_literal(lit);
+            break;
+        case TOK_DECIMAL_NUM:
+            lit.type = TYPE_DOUBLE;
+            lit.value.double_val = tok->value.decimal_num;
+            node = ast_new_literal(lit);
+            break;
+        case TOK_STRING_LIT:
+            lit.type = TYPE_STRING;
+            lit.value.string_val = tok->value.string;
+            node = ast_new_literal(lit);
+            break;
+        case TOK_TRUE:
+            lit.type = TYPE_BOOL;
+            lit.value.bool_val = true;
+            node= ast_new_literal(lit);
+            break;
+        case TOK_FALSE:
+            lit.type = TYPE_BOOL;
+            lit.value.bool_val = false;
+            node = ast_new_literal(lit);
+            break;
+        default:
+            break;
+    }
+    if(node != NULL){
+        node->line = tok->line;
+    }
+    return node;
+}
+
+Node *parse_expression(scanner_t *scanner, token_t *current) {
+    Stack *s = stack_init();
+    stack_push(s, item_new(ITEM_TERM, PSA_END, OP_PLUS, NULL));
+    bool prev_operand = false;
+
+    while(true) {
+        PsaSymbol in = token_to_symbol(current, prev_operand);
+        PsaItem *top = top_terminal(s);
+        if(in == PSA_END && top->sym == PSA_END){
+            break;
+        }
+        char action = psa_table[top->sym][in];
+        switch(action){
+            case '<':
+                push_mark(s);
+                break;
+            case '=':
+                Node *node = NULL;
+                if(in == PSA_ID){
+                    node = make_operand(current);
+                }
+                else{
+                    node = NULL;
+                }
+                break;
+        }
     }
 }
