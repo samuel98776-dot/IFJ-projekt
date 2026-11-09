@@ -76,6 +76,7 @@ typedef struct {
 struct Node {
   NodeKind kind;
   DataType type;
+  size_t line; 
   union {
     struct {
       NodeList functions;

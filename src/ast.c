@@ -6,15 +6,13 @@
 //	Matej Nunhardt (xnunham00)
 
 #include "ast.h"
+#include "error.h"
 #include <stdlib.h>
 #include <string.h>
 
 static Node *node_new(NodeKind kind) {
-  Node *node = calloc(1, sizeof *node);
-  if (node == NULL) {
-    return NULL;
-  }
-
+  Node *node = error_malloc(sizeof *node);
+  memset(node, 0, sizeof *node);
   node->kind = kind;
   node->type = TYPE_UNKNOWN;
   return node;
@@ -22,10 +20,6 @@ static Node *node_new(NodeKind kind) {
 
 Node *ast_new_binop(Operator op, Node *left, Node *right) {
   Node *node = node_new(NODE_BINOP);
-  if (node == NULL) {
-    return NULL;
-  }
-
   node->data.binop.op = op;
   node->data.binop.left = left;
   node->data.binop.right = right;
@@ -34,10 +28,6 @@ Node *ast_new_binop(Operator op, Node *left, Node *right) {
 
 Node *ast_new_unop(Operator op, Node *operand) {
   Node *node = node_new(NODE_UNOP);
-  if (node == NULL) {
-    return NULL;
-  }
-
   node->data.unop.op = op;
   node->data.unop.operand = operand;
   return node;
@@ -45,10 +35,6 @@ Node *ast_new_unop(Operator op, Node *operand) {
 
 Node *ast_new_if(Node *cond, Node *then_branch, Node *else_branch) {
   Node *node = node_new(NODE_IF);
-  if (node == NULL) {
-    return NULL;
-  }
-
   node->data.if_stmt.cond = cond;
   node->data.if_stmt.then_branch = then_branch;
   node->data.if_stmt.else_branch = else_branch;
@@ -57,10 +43,6 @@ Node *ast_new_if(Node *cond, Node *then_branch, Node *else_branch) {
 
 Node *ast_new_while(Node *cond, Node *body) {
   Node *node = node_new(NODE_WHILE);
-  if (node == NULL) {
-    return NULL;
-  }
-
   node->data.while_stmt.body = body;
   node->data.while_stmt.cond = cond;
   return node;
@@ -68,135 +50,62 @@ Node *ast_new_while(Node *cond, Node *body) {
 
 Node *ast_new_return(Node *value) {
   Node *node = node_new(NODE_RET);
-  if (node == NULL) {
-    return NULL;
-  }
-
   node->data.ret.value = value;
   return node;
 }
 
 Node *ast_new_expr_stmt(Node *expr) {
   Node *node = node_new(NODE_EXPR_STMT);
-  if (node == NULL) {
-    return NULL;
-  }
-
   node->data.expr_stmt.expr = expr;
   return node;
 }
 
-static char *copy_string(const char *str) {
-  if (str == NULL) {
-    return NULL;
-  }
-
-  char *copy = malloc(strlen(str) + 1);
-  if (copy == NULL) {
-    return NULL;
-  }
-
-  strcpy(copy, str);
-  return copy;
-}
-
 Node *ast_new_var(const char *name) {
   Node *node = node_new(NODE_VAR);
-  if (node == NULL) {
-    return NULL;
-  }
-
-  node->data.var.name = copy_string(name);
-  if (node->data.var.name == NULL) {
-    free(node);
-    return NULL;
-  }
-
+  node->data.var.name = error_strdup(name);
   return node;
 }
 
 Node *ast_new_assign(const char *name, Node *value) {
   Node *node = node_new(NODE_ASSIGN);
-  if (node == NULL) {
-    return NULL;
-  }
-
-  node->data.assign.name = copy_string(name);
+  node->data.assign.name = error_strdup(name);
   node->data.assign.value = value;
-  if (node->data.assign.name == NULL) {
-    free(node);
-    return NULL;
-  }
-
   return node;
 }
 
 Node *ast_new_var_def(const char *name, bool is_mutable, DataType declared_type,
                       Node *init) {
   Node *node = node_new(NODE_VAR_DEF);
-  if (node == NULL) {
-    return NULL;
-  }
-
-  node->data.var_def.name = copy_string(name);
+  node->data.var_def.name = error_strdup(name);
   node->data.var_def.is_mutable = is_mutable;
   node->data.var_def.declared_type = declared_type;
   node->data.var_def.init = init;
-  if (node->data.var_def.name == NULL) {
-    free(node);
-    return NULL;
-  }
-
   return node;
 }
 
 Node *ast_new_call(const char *name) {
   Node *node = node_new(NODE_CALL);
-  if (node == NULL) {
-    return NULL;
-  }
-
-  node->data.call.name = copy_string(name);
-  if (node->data.call.name == NULL) {
-    free(node);
-    return NULL;
-  }
-
+  node->data.call.name = error_strdup(name);
   return node;
 }
 
 Node *ast_new_program(void) {
   Node *node = node_new(NODE_PROGRAM);
-  if (node == NULL) {
-    return NULL;
-  }
-
   return node;
 }
 
 Node *ast_new_block(void) {
   Node *node = node_new(NODE_BLOCK);
-  if (node == NULL) {
-    return NULL;
-  }
-
   return node;
 }
 
 Node *ast_new_literal(Literal lit) {
   Node *node = node_new(NODE_LITERAL);
-  if (node == NULL) {
-    return NULL;
-  }
-
   node->data.literal.lit = lit;
+
   if (lit.type == TYPE_STRING) {
     node->data.literal.lit.value.string_val =
-        copy_string(node->data.literal.lit.value.string_val);
-    if (node->data.literal.lit.value.string_val == NULL) {
-      free(node);
-      return NULL;
-    }
+    error_strdup(node->data.literal.lit.value.string_val);
   }
   return node;
 }
@@ -204,15 +113,7 @@ Node *ast_new_literal(Literal lit) {
 Node *ast_new_func_def(const char *name, Param *params, size_t param_count,
                        DataType return_type, bool is_main, Node *body) {
   Node *node = node_new(NODE_FUNC_DEF);
-  if (node == NULL) {
-    return NULL;
-  }
-
-  node->data.func_def.name = copy_string(name);
-  if (node->data.func_def.name == NULL) {
-    free(node);
-    return NULL;
-  }
+  node->data.func_def.name = error_strdup(name);
 
   node->data.func_def.params = params;
   node->data.func_def.param_count = param_count;
@@ -231,11 +132,7 @@ bool node_list_append(NodeList *list, Node *node) {
       new_capacity = list->capacity * 2;
     }
 
-    Node **new_item = realloc(list->items, new_capacity * sizeof *list->items);
-    if (new_item == NULL) {
-      return false;
-    }
-    list->items = new_item;
+    list->items = error_realloc(list->items, new_capacity * sizeof *list->items);
     list->capacity = new_capacity;
   }
   list->items[list->count] = node;
