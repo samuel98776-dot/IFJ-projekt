@@ -351,7 +351,6 @@ token_t get_next_token(scanner_t *s){
                 }
                 return_char(c, s);
                 return get_next_token(s);
-                return_char(c,s);
             }
             else{
                 return_char(n,s);
