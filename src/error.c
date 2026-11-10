@@ -11,19 +11,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-// funkcia kt. pred ukoncenim uvolni pamat prekladaca
-// static -> viditelna len v tomto subore
+/** Function that frees the memory of the compiler before it exits. */
 static void (*cleanup_fn)(void) = NULL;
 
 void error_register_cleanup(void (*fn)(void)) { cleanup_fn = fn; }
 
-// hlasky idu na stderr, na stdout patri len medzikod
-// riadok sa vypisuje len ak je nenulovy
-//"...." argumenty nemaju mena -> vypisuju pomocou vfprintf cez va_list
-// celanup_fn vynulujeme aby sa nezacyklila v pripade ze skonci chybou
-
-_Noreturn void error_exit(error_code_t code, size_t line, const char *fmt,
-                          ...) {
+/* stdout is only for the generated code. cleanup_fn is cleared before the
+ * call, so an error inside it cannot call it again. */
+_Noreturn void error_exit(error_code_t code, int line, const char *fmt, ...) {
 
   fflush(stdout);
 
@@ -48,12 +43,10 @@ _Noreturn void error_exit(error_code_t code, size_t line, const char *fmt,
   exit((int)code);
 }
 
-// malloc(0) moze vratit NULL aj bez ERRORU, preto vyziadame pri size 0 jeden
-// bajt -> NULL je vzdy zlyhanie
-
+/* malloc(0) may return NULL without an error, so size 0 asks for 1 byte. */
 void *error_malloc(size_t size) {
-
   void *ptr = malloc(size == 0 ? 1 : size);
+
   if (ptr == NULL) {
     error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nepodarilo sa alokovat %zu B",
                size);
@@ -61,9 +54,7 @@ void *error_malloc(size_t size) {
   return ptr;
 }
 
-// allokujeme o bajt naviac kvoli '\0'
-// memcpy o retazci nevie nic -> preto mu predame celu dlzku aj s '\0'
-
+/* +1 for the terminating '\0', which memcpy copies too. */
 char *error_strdup(const char *src) {
 
   size_t length = strlen(src) + 1;
@@ -72,10 +63,7 @@ char *error_strdup(const char *src) {
   return copy;
 }
 
-// ak je ptr NULL, realloc sa chova ako malloc -> volajuci moze hned zvacsovat
-// aj s prazdnym bufferom pri zlyhani je povodny blok platny, ale preklad sa aj
-// tak ukonci
-
+/* realloc(NULL, size) works like malloc. */
 void *error_realloc(void *ptr, size_t size) {
 
   void *new_ptr = realloc(ptr, size == 0 ? 1 : size);
