@@ -179,7 +179,26 @@ void emit_eq(const char *dst, const char *op1, const char *op2){
 }
 
 
+void emit_adds(void) { printf("ADDS\n"); }
+void emit_subs(void) { printf("SUBS\n"); }
+void emit_muls(void) { printf("MULS\n"); }
+void emit_divs(void) { printf("DIVS\n"); }
+void emit_lts(void)  { printf("LTS\n"); }
+void emit_gts(void)  { printf("GTS\n"); }
+void emit_eqs(void)  { printf("EQS\n"); }
+void emit_nots(void) {printf("NOTS\n");}
 
+void emit_ands(void) {
+    printf("ANDS\n");
+}
+
+void emit_ors(void) {
+    printf("ORS\n");
+}
+
+void emit_idivs(void) {
+    printf("IDIVS\n");
+}
 /*
 6. Statements
 
@@ -225,6 +244,339 @@ void emit_call(const char *func_label) {
     }
 }
 
-void emit_return(void) {
+void emit_return(void){
     printf("RETURN\n");
+}
+
+void emit_clears(void){
+    printf("CLEARS\n");
+}
+
+void emit_codegen_helpers_def(void) {
+    printf("DEFVAR LF@__cond\n");
+    
+    printf("DEFVAR LF@__print_val\n");
+    printf("DEFVAR LF@__result\n");
+    printf("DEFVAR LF@__arg1\n");
+    printf("DEFVAR LF@__arg2\n");
+    printf("DEFVAR LF@__arg3\n");
+}
+
+/*void emit_pops_lf(const char *dst){
+    if (dst != NULL) {
+        printf("POPS LF@%s\n", dst);
+    }
+}
+*/
+void generate_code(Node *node){
+    if (node == NULL)
+    return;
+
+    switch (node->kind){
+    case NODE_PROGRAM:{
+        emit_prologue();
+        for (size_t i = 0; i <node->data.program.functions.count; i++){
+        generate_code(node->data.program.functions.items[i]);
+    }
+    break;
+    }
+
+    case NODE_BLOCK: {
+        for (size_t i = 0; i <node->data.block.statements.count; i++) {
+            generate_code(node->data.block.statements.items[i]);
+        }
+        break;
+    }
+
+    case NODE_CALL: {
+        if (strcmp(node->data.call.name, "print") == 0){
+            for (size_t i = 0; i < node->data.call.args.count; i++){
+                generate_code(node->data.call.args.items[i]);
+                printf("POPS LF@__print_val\n");
+                emit_builtin_print("LF@__print_val");
+            }
+            break;
+        }
+
+        else if (strcmp(node->data.call.name, "length")== 0){
+            generate_code(node->data.call.args.items[0]);
+            printf("POPS LF@__arg1\n");
+
+            emit_builtin_length("LF@__result", "LF@__arg1");
+            printf("PUSHS LF@__result\n");
+            break;
+        }
+
+        else if (strcmp(node->data.call.name, "readInt") == 0){
+            emit_builtin_read("LF@__result", "string@int");
+            printf("PUSHS LF@__result\n");
+            break;
+        }
+
+        else if (strcmp(node->data.call.name, "readDouble") == 0){
+            emit_builtin_read("LF@__result", "string@float");
+            printf("PUSHS LF@__result\n");
+            break;
+        }
+
+        else if (strcmp(node->data.call.name, "subStr") == 0){
+            generate_code(node->data.call.args.items[2]); 
+            printf("POPS LF@__end\n");
+            generate_code(node->data.call.args.items[1]); 
+            printf("POPS LF@__start\n");
+            generate_code(node->data.call.args.items[0]); 
+            printf("POPS LF@__src\n");
+
+            emit_builtin_substring("LF@__result", "LF@__src", "LF@__start", "LF@__end");
+            printf("PUSHS LF@__result\n");
+            break;
+        }
+
+        else if (strcmp(node->data.call.name, "ord") == 0) {
+            generate_code(node->data.call.args.items[1]); 
+            printf("POPS LF@__idx\n");
+            generate_code(node->data.call.args.items[0]); 
+            printf("POPS LF@__src\n");
+
+            emit_builtin_ord("LF@__result", "LF@__src", "LF@__idx");
+            printf("PUSHS LF@__result\n");
+            break;
+        }
+
+        else if (strcmp(node->data.call.name, "chr") == 0) {
+            generate_code(node->data.call.args.items[0]); 
+            printf("POPS LF@__code\n");
+
+            emit_builtin_chr("LF@__result", "LF@__code");
+            printf("PUSHS LF@__result\n");
+            break;
+        }
+
+        else if (strcmp(node->data.call.name, "int2float") == 0) {
+            generate_code(node->data.call.args.items[0]); 
+            printf("POPS LF@__arg\n");
+            emit_builtin_int2float("LF@__result", "LF@__arg");
+            printf("PUSHS LF@__result\n");
+            break;
+        }
+
+        else if (strcmp(node->data.call.name, "float2int") == 0) {
+            generate_code(node->data.call.args.items[0]); 
+            printf("POPS LF@__arg\n");
+            emit_builtin_float2int("LF@__result", "LF@__arg");
+            printf("PUSHS LF@__result\n");
+            break;
+        }
+
+        else if (strcmp(node->data.call.name, "int2string") == 0) {
+            generate_code(node->data.call.args.items[0]); 
+            printf("POPS LF@__arg\n");
+            emit_builtin_int2string("LF@__result", "LF@__arg");
+            printf("PUSHS LF@__result\n");
+            break;
+        }
+
+        emit_createframe();
+        for (size_t i = 0; i < node->data.call.args.count; i++){
+            generate_code(node->data.call.args.items[i]);
+            //TODO: mena argumentov 
+        }
+        emit_call(node->data.call.name);
+        break;
+    }
+
+    case NODE_FUNC_DEF:{
+    emit_label(node->data.func_def.name);
+
+    emit_pushframe();
+
+    emit_codegen_helpers_def();
+
+    generate_code(node->data.func_def.body);
+
+    emit_popframe();
+    emit_return();
+
+    break;
+    }
+    case NODE_VAR_DEF:{
+        printf("DEFVAR LF@%s\n",node->data.var_def.name );
+    
+    if(node->data.var_def.init != NULL){
+        generate_code(node->data.var_def.init);
+        
+        printf("POPS LF@%s\n", node->data.var_def.name);
+    }
+    break;
+    }
+
+    case NODE_ASSIGN:{
+        generate_code(node->data.assign.value);
+
+        printf("POPS LF@%s\n", node->data.assign.name);
+        
+        break;
+    }
+
+    case NODE_IF:{
+        int label_else = codegen_next_label_id();
+        int label_end = codegen_next_label_id();
+
+        generate_code(node->data.if_stmt.cond);
+        printf("POPS LF@__cond\n");
+
+        emit_jump_if_eq(label_else, "LF@__cond", "bool@false");
+
+        generate_code(node->data.if_stmt.then_branch);
+
+        emit_jump(label_end);
+
+        emit_label(label_else);
+
+        if(node->data.if_stmt.else_branch != NULL){
+            generate_code(node->data.if_stmt.else_branch);
+        }
+
+        emit_label(label_end);
+        break;
+    }
+
+    case NODE_WHILE:{
+        int label_start = codegen_next_label_id();
+        int label_end = codegen_next_label_id();
+
+        emit_label(label_start);
+
+        generate_code(node->data.while_stmt.cond);
+
+        printf("POPS LF@__cond\n");
+
+        emit_jump_if_eq(label_end, "LF@__cond", "bool@false");
+
+        generate_code(node->data.while_stmt.body);
+
+        emit_jump(label_start);
+
+        emit_label(label_end);
+
+        break;
+    }
+    case NODE_RET: {
+        if (node->data.ret.value != NULL){
+            generate_code(node->data.ret.value);
+        }
+        emit_popframe();
+
+        emit_return();
+
+        break;
+    }
+
+    case NODE_EXPR_STMT:{
+        generate_code(node->data.expr_stmt.expr);
+
+        emit_clears();
+        break;
+    }
+
+    case NODE_BINOP:{
+        generate_code(node->data.binop.left);
+        generate_code(node->data.binop.right);
+
+    switch (node->data.binop.op){
+        case OP_PLUS:
+        emit_adds();
+        break;
+        case OP_MINUS:
+        emit_subs();
+        break;
+        case OP_MUL:
+        emit_muls();
+        break;
+        case OP_DIV:
+        emit_divs();
+        break;
+        case OP_LESS:
+        emit_lts();
+        break;
+        case OP_LESS_EQ:
+        emit_gts();
+        emit_nots();
+        break;
+        case OP_GREATER:
+        emit_gts();
+        break;
+        case OP_GREATER_EQ:
+        emit_lts();
+        emit_nots();
+        break;
+        case OP_EQUAL:
+        emit_eqs();
+        break;
+        case OP_NOT_EQUAL:
+        emit_eqs();
+        emit_nots();
+        break;
+        case OP_AND:
+        emit_ands();
+        break;
+        case OP_OR:
+        emit_ors();
+        break;
+        default: break;
+        }
+    break;
+    }
+    case NODE_UNOP:{
+        switch(node->data.unop.op){
+            case OP_NOT:
+            generate_code(node->data.unop.operand);
+            emit_nots();
+            break;
+            case OP_NEG:
+            printf("PUSHS int@0\n");
+            generate_code(node->data.unop.operand);
+            emit_subs();
+            break;
+        default:
+            break;
+
+        }
+
+        
+    break;
+    }
+    case NODE_VAR: {
+        printf("PUSHS LF@%s\n", node->data.var.name);
+        break;
+    }
+    
+    case NODE_LITERAL:{
+
+        Literal lit = node->data.literal.lit;
+        printf("PUSHS ");
+
+        switch (lit.type){
+            case TYPE_INT:
+            emit_int(lit.value.int_val);
+            break;
+            case TYPE_DOUBLE:
+            printf("float@%a", lit.value.double_val);
+            break;
+            case TYPE_STRING:
+            emit_string(lit.value.string_val);
+            break;
+            case TYPE_BOOL:
+            emit_bool(lit.value.bool_val);
+            break;
+            case TYPE_UNIT:
+            emit_nil();
+            break;
+        default:
+        break;
+        }
+        printf("\n");
+        break;
+    }
+}
 }
