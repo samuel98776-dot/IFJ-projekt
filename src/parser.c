@@ -348,12 +348,25 @@ static Node *if_construct(void) {
   expected_type(TOK_THEN, "'then'");
   expected_type(TOK_EOL, "koniec riadku za then");
   Node *then_block = block();
-  expected_type(TOK_ELSE, "'else'");
-  expected_type(TOK_EOL, "koniec riadku za else");
-  Node *else_block = block();
-  Node *node = ast_new_if(cond, then_block, else_block);
+  Node *else_branch = NULL;
+
+  
+  if(token.type == TOK_ELSE){
+    advance();
+    if (token.type == TOK_IF){
+      Node *nested = if_construct();
+      else_branch = ast_new_block();
+      else_branch->line = nested->line;
+      node_list_append(&else_branch->data.block.statements, nested);
+    }else{
+    expected_type(TOK_EOL, "koniec riadku za else");
+    else_branch = block();
+    }
+  }
+  Node *node = ast_new_if(cond, then_block, else_branch);
   node->line = line;
   return node;
+  
 }
 
 static Node *while_construct(void) {
@@ -403,6 +416,9 @@ static DataType type(void) {
   } else if (token.type == TOK_UNIT) {
     advance();
     return TYPE_UNIT;
+  }else if (token.type == TOK_BOOLEAN){
+    advance();
+    return TYPE_BOOL;
   } else {
     error_exit(ERR_SYNTAX, (int)token.line, "bol ocakavany datovy typ");
   }
