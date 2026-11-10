@@ -10,6 +10,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <ctype.h>
 
 typedef enum {
   // identifikátori a špecialne tokeny
@@ -80,7 +81,7 @@ typedef enum {
   TOK_AND,   //&&
   TOK_OR,    // ||
   TOK_LARROW,
-  TOK_ARROW,
+  TOK_RARROW,
   TOK_PIPE,   // zjednotenie typov
   TOK_CONCAT, // zjednotenie zoznamov
   TOK_LBRACKET,
@@ -112,8 +113,7 @@ scanner_t *scanner_create(FILE *input); // vytvorí scanner nad vstupom, pri
                                         // zlyhaní alokácie vráti NULL
 
 // Pri lexikalnej chybe ukonči program rovno s kodom 1 cez error_exit z error.h
-token_t get_next_token(
-    scanner_t *s); // vráti ďalší token; reťazec v tokene vlastní príjemca
+token_t get_next_token(scanner_t *s); // vráti ďalší token; reťazec v tokene vlastní príjemca
 
 void token_free(token_t *t); // uvoľní reťazec, ak ho daný typ tokenu má, pri
                              // ostatných nerobí nič
