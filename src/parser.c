@@ -8,6 +8,7 @@
 #include "parser.h"
 #include "ast.h"
 #include "error.h"
+#include "expression.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -52,7 +53,7 @@ static void arguments(Node *call);
 static Node *argument(void);
 static DataType optional_type(void);
 static Node *expression(void);
-static Node *expression_rest(Node *first);
+static Node *expression_rest(token_t *first);
 
 // FUNCTIONS
 
@@ -262,9 +263,8 @@ static Node *rest_after_identifier(const char *name, size_t line) {
     node->line = line;
     return node;
   } else {
-    Node *first = ast_new_var(name);
-    first->line = line;
-    Node *node = ast_new_expr_stmt(expression_rest(first));
+    token_t first = {.type = TOK_IDENTIFIER, .line = line, .value.string = error_strdup(name)};
+    Node *node = ast_new_expr_stmt(expression_rest(&first));
     node->line = line;
     return node;
   }
@@ -284,10 +284,8 @@ static Node *expression_or_call(void) {
       expected_type(TOK_R_PTHESIS, "')'");
       return call;
     }
-    Node *first = ast_new_var(name);
-    first->line = line;
-    free(name);
-    return expression_rest(first);
+    token_t first = {.type = TOK_IDENTIFIER, .line = line, .value.string = name};
+    return expression_rest(&first);
   }
   return expression();
 }
@@ -371,30 +369,12 @@ static Node *while_construct(void) {
 }
 
 static Node *expression(void) {
-  if (token.type == TOK_IDENTIFIER || token.type == TOK_WHOLE_NUM ||
-      token.type == TOK_DECIMAL_NUM || token.type == TOK_STRING_LIT ||
-      token.type == TOK_L_PTHESIS || token.type == TOK_PLUS ||
-      token.type == TOK_MINUS) {
-    while (token.type != TOK_EOL && token.type != TOK_SEMICOLON &&
-           token.type != TOK_THEN && token.type != TOK_DO &&
-           token.type != TOK_EOF) {
-      advance();
-    }
-
-  } else {
-    error_exit(ERR_SYNTAX, (int)token.line, "bol ocakavany vyraz");
-  }
-
-  return NULL;
+  return parse_expression(scan, &token, NULL);   
 }
 
-static Node *expression_rest(Node *first) {
-  while (token.type != TOK_EOL && token.type != TOK_SEMICOLON &&
-         token.type != TOK_THEN && token.type != TOK_DO &&
-         token.type != TOK_EOF) {
-    advance();
-  }
-  return first;
+static Node *expression_rest(token_t *first) {
+  return parse_expression(scan, &token, first);
+
 }
 
 void parse_program(scanner_t *scanner, Node **root) {
