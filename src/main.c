@@ -1,6 +1,6 @@
 // Project: Implementation of a compiler for the imperative language IFJ26
 //
-// File: parser.c
+// File: main.c
 //
 // Authors:
 //	Anton Kučík (xkucika00)
@@ -12,6 +12,7 @@
 #include "error.h"
 #include "parser.h"
 #include "scanner.h"
+#include "semantic.h"
 
 #include <stdio.h>
 
@@ -19,6 +20,7 @@ static scanner_t *scanner = NULL;
 static Node *root = NULL;
 
 static void cleanup(void) {
+  semantic_free();
   ast_free(root);
   root = NULL;
   scanner_destroy(scanner);
@@ -30,6 +32,7 @@ int main(void) {
   scanner = scanner_create(stdin);
   error_register_cleanup(cleanup);
   parse_program(scanner, &root);
-  _cleanup();
+  semantic_analyze(root);
+  cleanup();
   return 0;
 }
