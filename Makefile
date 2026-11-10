@@ -11,15 +11,22 @@ SRC = $(wildcard src/*.c)
 OBJ = $(SRC:.c=.o)
 DEP = $(OBJ:.o=.d)
 HDR = $(wildcard src/*.h)
+
 TARGET = ifj26
 
+TEST_SYM_SRC = tests/test_symtable.c src/symtable.c src/hashtable.c
+TEST_SYM_TARGET = test_symtable
 build: $(TARGET)
 
 $(TARGET): $(OBJ)
-	$(CC) $(CFLAGS) $(OBJ) -o $(TARGET)
+	$(CC) $(CFLAGS) $(OBJ) -o $(TARGET) 
 
 clean:
-	rm -f $(OBJ) $(TARGET) $(DEP)
+	rm -f $(OBJ) $(TARGET) $(DEP) $(TEST_SYM_TARGET)
+
+test_symtable: $(TEST_SYM_SRC)
+	$(CC) -std=c11 -Wall -Wextra -g -Isrc $(TEST_SYM_SRC) -o $(TEST_SYM_TARGET)
+	./$(TEST_SYM_TARGET)
 
 check:
 	clang-format --dry-run --Werror $(SRC) $(HDR)
@@ -30,6 +37,6 @@ format:
 
 build-check: check build
 
-.PHONY: build clean check format build-check
+.PHONY: build clean check format build-check test_symtable
 
 -include $(DEP)
