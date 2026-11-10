@@ -10,7 +10,8 @@
 
 #include <stddef.h>
 
-/** @brief Return codes of the compiler (spec. section 6), 8 and 9 do not exist */
+/** @brief Return codes of the compiler (spec. section 6), 8 and 9 do not exist
+ */
 typedef enum {
   ERR_NONE = 0,             /**< compilation succeeded */
   ERR_LEXICAL = 1,          /**< lexical error */
