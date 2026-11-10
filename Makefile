@@ -12,6 +12,9 @@ OBJ = $(SRC:.c=.o)
 DEP = $(OBJ:.o=.d)
 HDR = $(wildcard src/*.h)
 TARGET = ifj26
+TEST_SRC = tests/test_expression.c tests/scanner_stub.c \
+		   src/expression.c src/ast.c src/stack.c src/error.c 
+TEST_TARGET = test_expression
 
 build: $(TARGET)
 
@@ -19,7 +22,11 @@ $(TARGET): $(OBJ)
 	$(CC) $(CFLAGS) $(OBJ) -o $(TARGET)
 
 clean:
-	rm -f $(OBJ) $(TARGET) $(DEP)
+	rm -f $(OBJ) $(TARGET) $(DEP) $(TEST_TARGET)
+
+test: $(TEST_SRC)
+	$(CC) -std=c11 -Wall -Wextra -g -Isrc $(TEST_SRC) -o $(TEST_TARGET)
+	./$(TEST_TARGET)
 
 check:
 	clang-format --dry-run --Werror $(SRC) $(HDR)
@@ -30,6 +37,6 @@ format:
 
 build-check: check build
 
-.PHONY: build clean check format build-check
+.PHONY: build clean check format build-check test
 
 -include $(DEP)

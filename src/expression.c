@@ -266,14 +266,26 @@ static Node *make_operand(const token_t *tok){
             break;
         default:
             break;
+        }
+        if(node != NULL){
+            node->line = tok->line;
+        }
+        return node;
     }
-    if(node != NULL){
-        node->line = tok->line;
+    
+static token_t *advance(scanner_t *scanner, token_t *tok, token_t *current){
+    token_free(tok);
+    if(tok != current){
+        return current;
     }
-    return node;
+    *current = get_next_token(scanner);
+    return current;
 }
 
-Node *parse_expression(scanner_t *scanner, token_t *current, token_t *first) {
+// forward declaration, parse_call is defined below psa_parse
+static Node *parse_call(scanner_t *scanner, token_t *current, const char *name, size_t line);
+
+static Node *psa_parse(scanner_t *scanner, token_t *current, token_t *first, bool in_call) {
     Stack *s = stack_init();
     token_t *tok = (first != NULL) ? first : current;
     stack_push(s, item_new(ITEM_TERM, PSA_END, OP_PLUS, NULL));
@@ -282,7 +294,7 @@ Node *parse_expression(scanner_t *scanner, token_t *current, token_t *first) {
     while(true) {
         PsaSymbol in = token_to_symbol(tok, prev_operand);
         PsaItem *top = top_terminal(s);
-        if(in == PSA_END && top->sym == PSA_END){
+        if(top->sym == PSA_END && (in == PSA_END || (in_call && in == PSA_RPAR))){
             break;
         }
         char action = psa_table[top->sym][in];
@@ -292,18 +304,28 @@ Node *parse_expression(scanner_t *scanner, token_t *current, token_t *first) {
                 // fall through
             case '=': {
                 Node *node = NULL;
+                if(in == PSA_ID && tok->type == TOK_IDENTIFIER){
+                    char *name = error_strdup(tok->value.string);
+                    size_t line = tok->line;
+                    tok = advance(scanner, tok, current);
+                    if(tok->type == TOK_L_PTHESIS){
+                        node = parse_call(scanner, tok, name, line);
+                    }
+                    else{
+                        node = ast_new_var(name);
+                        node->line = line;
+                    }
+                    free(name);
+                    stack_push(s, item_new(ITEM_TERM, PSA_ID, OP_PLUS, node));
+                    prev_operand = true;
+                    break;
+                }
                 if(in == PSA_ID){
                     node = make_operand(tok);
                 }
                 stack_push(s, item_new(ITEM_TERM, in, token_to_operator(tok, in), node));
                 prev_operand = (in == PSA_ID || in == PSA_RPAR);
-                token_free(tok);
-                if(tok == first) {
-                    tok = current;
-                }
-                else{
-                    *current = get_next_token(scanner);
-                }
+                tok = advance(scanner, tok, current);
                 break;
             }
             case '>':
@@ -322,4 +344,40 @@ Node *parse_expression(scanner_t *scanner, token_t *current, token_t *first) {
     free(stack_pop(s));
     stack_free(s);
     return result;
+}
+
+Node *parse_expression(scanner_t *scanner, token_t *current, token_t *first){
+    return psa_parse(scanner, current, first, false);
+}
+
+static Node *parse_call(scanner_t *scanner, token_t *current, const char *name, size_t line){
+    Node *call = ast_new_call(name);
+    call->line = line;
+
+    // skip "("
+    advance(scanner, current, current);
+
+    // empty call: foo()
+    if(current->type == TOK_R_PTHESIS){
+    advance(scanner, current, current);
+    return call;
+    }
+
+    // arguments separated by ',' ended by ')'
+    while(true){
+        Node *arg = psa_parse(scanner, current, NULL, true);
+        node_list_append(&call->data.call.args, arg);
+
+        if(current->type == TOK_COMMA){
+            advance(scanner, current, current); // next argument
+        }
+        else if(current->type == TOK_R_PTHESIS){
+            advance(scanner, current, current); // end of the call
+            break;
+        }
+        else {
+            error_exit(ERR_SYNTAX, current->line, "Expected ',' or ')' in call");
+        }
+    }
+    return call;
 }
