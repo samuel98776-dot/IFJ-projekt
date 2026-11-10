@@ -66,6 +66,8 @@ static void print_node(const Node *node) {
   case NODE_LITERAL:
     if (node->data.literal.lit.type == TYPE_INT) {
       printf("%lld", node->data.literal.lit.value.int_val);
+    } else if (node->data.literal.lit.type == TYPE_UNIT) {
+      printf("()");
     } else {
       printf("lit");
     }
@@ -153,5 +155,21 @@ int main(void) {
                   tok(TOK_L_PTHESIS), tok_id("x"), tok(TOK_R_PTHESIS),
                   tok(TOK_R_PTHESIS), tok(TOK_EOL)};
   run_test("f(g(x))", "f(g(x))", t9);
+
+  token_t t10[] = {tok(TOK_L_PTHESIS), tok(TOK_R_PTHESIS), tok(TOK_EOL)};
+  run_test("()", "()", t10);
+
+  token_t t11[] = {tok(TOK_L_PTHESIS), tok_id("a"), tok(TOK_R_PTHESIS),
+                   tok(TOK_EOL)};
+  run_test("(a)", "a", t11);
+
+  token_t t12[] = {tok_id("foo"), tok(TOK_L_PTHESIS), tok(TOK_L_PTHESIS),
+                   tok(TOK_R_PTHESIS), tok(TOK_R_PTHESIS), tok(TOK_EOL)};
+  run_test("foo(())", "foo(())", t12);
+
+  token_t t13[] = {tok(TOK_L_PTHESIS), tok(TOK_R_PTHESIS), tok(TOK_EQUAL),
+                   tok_id("x"), tok(TOK_EOL)};
+  run_test("() == x", "(== () x)", t13);
+
   return 0;
 }

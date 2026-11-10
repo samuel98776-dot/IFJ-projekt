@@ -320,6 +320,23 @@ static Node *psa_parse(scanner_t *scanner, token_t *current, token_t *first, boo
                     prev_operand = true;
                     break;
                 }
+                if(in == PSA_LPAR) {
+                    size_t line = tok->line;
+                    tok = advance(scanner, tok, current);
+                    if(tok->type == TOK_R_PTHESIS){
+                        Literal lit = {0};
+                        lit.type = TYPE_UNIT;
+                        Node *unit = ast_new_literal(lit);
+                        unit->line = line;
+                        tok = advance(scanner, tok, current);
+                        stack_push(s, item_new(ITEM_TERM, PSA_ID, OP_PLUS, unit));
+                        prev_operand = true;
+                        break;
+                    }
+                    stack_push(s, item_new(ITEM_TERM, PSA_LPAR, OP_PLUS, NULL));
+                    prev_operand = false;
+                    break;
+                }
                 if(in == PSA_ID){
                     node = make_operand(tok);
                 }
