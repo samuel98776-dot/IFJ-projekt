@@ -273,13 +273,14 @@ static Node *make_operand(const token_t *tok){
     return node;
 }
 
-Node *parse_expression(scanner_t *scanner, token_t *current) {
+Node *parse_expression(scanner_t *scanner, token_t *current, token_t *first) {
     Stack *s = stack_init();
+    token_t *tok = (first != NULL) ? first : current;
     stack_push(s, item_new(ITEM_TERM, PSA_END, OP_PLUS, NULL));
     bool prev_operand = false;
 
     while(true) {
-        PsaSymbol in = token_to_symbol(current, prev_operand);
+        PsaSymbol in = token_to_symbol(tok, prev_operand);
         PsaItem *top = top_terminal(s);
         if(in == PSA_END && top->sym == PSA_END){
             break;
@@ -288,16 +289,37 @@ Node *parse_expression(scanner_t *scanner, token_t *current) {
         switch(action){
             case '<':
                 push_mark(s);
-                break;
-            case '=':
+                // fall through
+            case '=': {
                 Node *node = NULL;
                 if(in == PSA_ID){
-                    node = make_operand(current);
+                    node = make_operand(tok);
+                }
+                stack_push(s, item_new(ITEM_TERM, in, token_to_operator(tok, in), node));
+                prev_operand = (in == PSA_ID || in == PSA_RPAR);
+                token_free(tok);
+                if(tok == first) {
+                    tok = current;
                 }
                 else{
-                    node = NULL;
+                    *current = get_next_token(scanner);
                 }
                 break;
+            }
+            case '>':
+                reduce(s, tok->line);
+                break;
+            default:
+                error_exit(ERR_SYNTAX, tok->line, "Syntax error in expression");
         }
     }
+    PsaItem *e = (PsaItem *)stack_pop(s);
+    if(e->kind != ITEM_EXPR) {
+        error_exit(ERR_SYNTAX, tok->line, "Expected expression");
+    }
+    Node *result = e->node;
+    free(e);
+    free(stack_pop(s));
+    stack_free(s);
+    return result;
 }

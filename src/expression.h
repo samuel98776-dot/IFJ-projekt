@@ -11,6 +11,6 @@
 #include "ast.h"
 #include "scanner.h"
 
-Node *parse_expression(scanner_t *scanner, token_t *current);
+Node *parse_expression(scanner_t *scanner, token_t *current, token_t *first);
 
 #endif // EXPRESSION_H
