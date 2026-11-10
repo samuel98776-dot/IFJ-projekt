@@ -21,7 +21,7 @@ typedef struct Hashtable Htable;
 
 Htable* hashtable_create(void);
 
-void hashtable_destroy(Htable *t);
+void hashtable_destroy(Htable *t, void (*free_value)(void *));
 HT_Insert_Return_Values hashtable_insert(Htable *t, const char *key, void *value);
 
 void * hashtable_search(const Htable *t, const char *key);
