@@ -32,9 +32,6 @@ static void symbol_free(void *value) {
 }
 
 static Symbol *table_insert(Htable *table, const char *name, Symbol sym) {
-  if (hashtable_search(table, name) != NULL) {
-    return NULL;
-  }
   Symbol *new_sym = malloc(sizeof *new_sym);
 
   if (new_sym == NULL) {
