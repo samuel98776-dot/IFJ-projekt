@@ -26,6 +26,7 @@ struct scanner{
     size_t indent_capacity;
     size_t pending_dedents;
     bool at_line_start;
+    bool pending_dot;
 
     size_t bracket_depth;
 };
@@ -84,6 +85,7 @@ scanner_t *scanner_create(FILE *input){
     s->pending_dedents = 0;
     s->at_line_start = true;
     s->bracket_depth = 0;
+    s->pending_dot = false;
     return s;
 }
 
@@ -123,6 +125,47 @@ static void return_char(int sign, scanner_t *s){
     else s->column --;
 }
 
+static int read_digits(scanner_t *s, dstring_t *ds, int c, size_t line){
+    while(isdigit(c) || c == '_'){
+            if(c == '_'){
+                c = read_char(s);
+                if(!isdigit(c)){
+                    dstring_free(ds);
+                    error_exit(ERR_LEXICAL, line, "podtrzitko musi byt medzi dvoma cislicami");
+                }
+            }
+            if(!dstring_append(ds,c))
+                error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+            c = read_char(s);
+        }
+        return(c);
+}
+
+static bool skip_block_comment(scanner_t *s, size_t line){
+    size_t depth = 1;
+    bool had_newline = false;
+
+    while(depth>0){
+        int c = read_char(s);
+        if(c==EOF){
+            error_exit(ERR_LEXICAL, line, "neukonceny komentar");
+        }
+        else if(c=='\n'){
+            had_newline =true;
+        }
+        else if(c == '/'){
+            int n = read_char(s);
+            if(n=='*') depth++;
+            else return_char(n,s);
+        }
+        else if(c == '*'){
+            int n = read_char(s);
+            if(n=='/') depth--;
+            else return_char(n,s);
+        }
+    }
+    return had_newline;
+}
 
 token_t get_next_token(scanner_t *s){
     token_t tok = {0};
@@ -130,8 +173,9 @@ token_t get_next_token(scanner_t *s){
     int c;
     size_t space_counter = 0;
     size_t top = 0;
-
     bool saw_tab = false;
+    bool is_double = false;
+    
 
 
     if(s->pending_dedents>0){
@@ -141,14 +185,53 @@ token_t get_next_token(scanner_t *s){
         return tok;
     }
 
+    if(s->pending_dot){
+        s->pending_dot = false;
+        tok.type = TOK_DOT;
+        tok.line = s->line;
+        return tok;
+    }
+
+
     if(s->at_line_start){
         c = read_char(s);
-        while(c == ' ' || c == '\t' || c == '\n'){
+        while(c == ' ' || c == '\t' || c == '\n' || c == '/'){
             if(c == ' ') 
                 space_counter++;
             else if(c == '\n'){
                 space_counter = 0;
                 saw_tab = false;
+            }
+            else if(c == '/'){
+                int n = read_char(s);   
+                if(n=='/'){
+                    while(c!='\n' && c!=EOF)
+                        c = read_char(s);
+                    if(c=='\n'){
+                        space_counter = 0;
+                        saw_tab = false;
+                    }
+                }
+                else if(n=='*'){
+                    if(skip_block_comment(s, s->line)){
+                        c = read_char(s);
+                        while(c==' ' || c=='\t')
+                            c = read_char(s);
+                        if(c!='\n' && c!=EOF && c!='/')
+                            error_exit(ERR_SYNTAX, s->line, "za viacriadkovym komentarom nesmu byt dalsie tokeny");
+                        return_char(c,s);
+                        space_counter = 0;
+                        saw_tab = false;
+                    }
+                    else{
+                        c = read_char(s);
+                        while(c == ' ' || c=='\t')
+                            c = read_char(s);
+                        return_char(c, s);
+                    }
+                }
+                else 
+                    error_exit(ERR_SYNTAX, s->line, "riadok nesmie zacinat operatorom");
             }
             else saw_tab = true;
             c = read_char(s);
@@ -156,9 +239,8 @@ token_t get_next_token(scanner_t *s){
         return_char(c,s);
 
         if(saw_tab == true && c !=EOF)
-            error_exit(ERR_LEXICAL, s->line, "riadok nie je prázdny a saw_tab je true");
+            error_exit(ERR_LEXICAL, s->line, "tabulator v odsadeni");
 
-        top = s->indent_stack[s->indent_size - 1];
 
         if(c!=EOF){
             s->at_line_start = false;
@@ -175,7 +257,8 @@ token_t get_next_token(scanner_t *s){
                 s->indent_stack[s->indent_size] = space_counter;
                 s->indent_size++;
                 tok.type = TOK_INDENT;
-                return tok;    
+                tok.line = s->line;
+                return tok;
             }
 
             else if(space_counter < top){
@@ -188,22 +271,20 @@ token_t get_next_token(scanner_t *s){
                 }
                 s->pending_dedents--;
                 tok.type = TOK_DEDENT;
-                return tok; 
+                tok.line = s->line;
+                return tok;
             }
         }
 
-        else if(c == '/'){
-            int n = read_char(s);
-            if(n=='/'){
-                while(c!='\n' && c!=EOF)
-                    c = read_char(s);
-                if(c=='\n'){
-                        space_counter = 0;
-                        saw_tab = false;
-                }
+        else{
+            if(s->indent_size > 1){
+                s->pending_dedents = s->indent_size -1;
+                s->indent_size = 1;
+                s->pending_dedents--;
+                tok.type = TOK_DEDENT;
+                tok.line = s->line;
+                return tok;
             }
-            else 
-                error_exit(ERR_SYNTAX, s->line, "riadok nesmie zacinat operatorom");
         }
     }
     do {
@@ -243,31 +324,77 @@ token_t get_next_token(scanner_t *s){
         return tok;
     }
 
-    if (isdigit(c)){
+    bool leading_dot = false;
+    if(c == '.'){
+        int n = read_char(s);
+        return_char(n,s);
+        if(isdigit(n))
+            leading_dot = true;
+    }
+
+    if (isdigit(c) || leading_dot){
+        is_double = false;
         if(!dstring_init(&ds))
             error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
 
         if(c=='0'){
             int n = read_char(s);
+
             if(isdigit(n) || n == '_'){
                 dstring_free(&ds);
                 error_exit(ERR_LEXICAL, tok.line, "nenulove cislo nemoze zacinat nulou");
             }
             return_char(n,s);
         }
-        while(isdigit(c) || c == '_'){
-            if(c == '_'){
-                c = read_char(s);
-                if(!isdigit(c)){
-                    dstring_free(&ds);
-                    error_exit(ERR_LEXICAL, tok.line, "podtrzitko musi byt medzi dvoma cislicami");
-                }
+
+        c = read_digits(s, &ds, c, tok.line);
+
+        if(c=='.'){
+            int n = read_char(s);
+            if(isdigit(n)){
+                is_double = true;
+                dstring_append(&ds,c);
+                c = n;
+                c = read_digits(s,&ds,c,tok.line);
             }
-            if(!dstring_append(&ds,c))
-                error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+            else{
+                return_char(n,s);
+                s->pending_dot = true;
+                tok.type = TOK_WHOLE_NUM;
+                tok.value.whole_num = (int32_t)strtol(ds.data, NULL, 10);
+                dstring_free(&ds);
+                return tok;
+            }
+        }
+
+        if(c=='e' || c=='E'){
+            is_double = true;
+            dstring_append(&ds,c);
+            c = read_char(s);
+            if(c=='+' || c=='-'){
+                dstring_append(&ds,c);
+                c = read_char(s);
+            }
+            if(!isdigit(c)){
+                dstring_free(&ds);
+                error_exit(ERR_LEXICAL, tok.line, "exponent bez cislic");
+            }
+            else c = read_digits(s, &ds, c, tok.line);
+        }
+
+        if(c=='d' || c=='D'){
+            is_double = true;
             c = read_char(s);
         }
-        return_char(c, s);
+
+        return_char(c,s);
+
+        if(is_double){
+            tok.type = TOK_DECIMAL_NUM;
+            tok.value.decimal_num = strtod(ds.data, NULL);
+            dstring_free(&ds);
+            return tok;
+        }
 
         tok.type = TOK_WHOLE_NUM;
         tok.value.whole_num = (int32_t)strtol(ds.data, NULL, 10);
@@ -275,7 +402,6 @@ token_t get_next_token(scanner_t *s){
         return tok;
 
     }
-
 
     //generovalo ai doplnit prompt
     switch (c) {
@@ -301,15 +427,37 @@ token_t get_next_token(scanner_t *s){
                     }
                     else if(c == '/'){
                         int n = read_char(s);
-                        if(n != '/'){
+                        if(n == '*'){
+                            if(skip_block_comment(s, s->line)){
+                                c = read_char(s);
+                                while(c == ' ' || c=='\t')
+                                    c = read_char(s);
+                                if(c!='\n' && c!=EOF && c!='/')
+                                    error_exit(ERR_SYNTAX, s->line, "za viacriadkovym komentarom nesmu byt dalsie tokeny");
+                                return_char(c, s);
+                                space_counter = 0;
+                                saw_tab = false;
+                            }
+                            else{
+                                c = read_char(s);
+                                while(c == ' ' || c=='\t')
+                                    c = read_char(s);
+                                return_char(c, s);
+                            }
+                        }
+
+                        else if(n != '/'){
                             return_char(n, s);
                             break;
                         }
-                        while(c!='\n' && c!=EOF)
-                            c = read_char(s);
-                        if(c=='\n'){
-                            space_counter = 0;
-                            saw_tab = false;
+                        
+                        else{
+                            while(c!='\n' && c!=EOF)
+                                c = read_char(s);
+                            if(c=='\n'){
+                                space_counter = 0;
+                                saw_tab = false;
+                            }
                         }
                     }
                     else saw_tab = true;
@@ -334,6 +482,7 @@ token_t get_next_token(scanner_t *s){
             s->at_line_start = true; 
             return tok;
         }
+
         case '(':  tok.type = TOK_L_PTHESIS;  s->bracket_depth++; return tok;
         case ')':  tok.type = TOK_R_PTHESIS;  if (s->bracket_depth > 0) s->bracket_depth--; return tok;
         case '[':  tok.type = TOK_LBRACKET;   s->bracket_depth++; return tok;
@@ -343,6 +492,7 @@ token_t get_next_token(scanner_t *s){
         case ':':  tok.type = TOK_COLON;      return tok;
         case '*':  tok.type = TOK_MULTIPLY;   return tok;
         case '.':  tok.type = TOK_DOT;        return tok;
+
         case '/':{
             int n = read_char(s);
             if(n == '/'){
@@ -352,6 +502,25 @@ token_t get_next_token(scanner_t *s){
                 return_char(c, s);
                 return get_next_token(s);
             }
+
+            else if(n=='*'){
+                 bool had_newline = skip_block_comment(s,tok.line);
+                 if(!had_newline){
+                    return get_next_token(s);
+                 }
+                 else{
+                    c = read_char(s);
+                    while(c==' ' || c=='\t')
+                        c = read_char(s);
+                    if(c=='\n' || c==EOF || c=='/'){
+                            return_char(c,s);
+                            return get_next_token(s); 
+                    }
+                    else
+                        error_exit(ERR_SYNTAX, s->line, "za viacriadkovym komentarom nesmu byt dalsie tokeny");
+                 }
+            }
+
             else{
                 return_char(n,s);
                 tok.type = TOK_DIVIDE;
@@ -362,6 +531,49 @@ token_t get_next_token(scanner_t *s){
         case '"':{
             if (!dstring_init(&ds))
                 error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+
+            c = read_char(s);
+            if(c=='"'){
+                int n = read_char(s);
+                if(n=='"'){ 
+                    while(1){
+                        c = read_char(s);
+                        if(c==EOF){
+                            dstring_free(&ds);
+                            error_exit(ERR_LEXICAL, tok.line,"neukonceny retazec");
+                        }
+                        else if(c=='"'){
+                            n = read_char(s);
+                            if(n=='"'){
+                                int m = read_char(s);
+                                if(m=='"')
+                                    break;
+                                dstring_append(&ds,c);
+                                dstring_append(&ds,n);
+                                return_char(m,s);
+                            }
+                            else{
+                                dstring_append(&ds,c);
+                                return_char(n,s);
+                            }
+                        }
+                        else
+                            dstring_append(&ds,c);
+                    }
+                    tok.type = TOK_STRING_LIT;
+                    tok.value.string = dstring_take(&ds);
+                    return tok;
+                }
+                else{
+                    return_char(n,s);
+                    tok.type = TOK_STRING_LIT;
+                    tok.value.string = dstring_take(&ds);
+                    return tok;   
+                }
+            }
+            else
+                return_char(c,s);
+            
 
             while(1){
                 c = read_char(s);
@@ -390,6 +602,7 @@ token_t get_next_token(scanner_t *s){
             tok.value.string = dstring_take(&ds);
             return tok;
         }
+
         case '<':{
             int n = read_char(s);
             if(n == '=') tok.type = TOK_LESSQ;
@@ -397,6 +610,7 @@ token_t get_next_token(scanner_t *s){
             else{ return_char(n,s); tok.type = TOK_LESS;}
             return tok;
         }
+        
         case '>':{
             int n = read_char(s);
             if(n == '=') tok.type = TOK_MOREQ;
@@ -467,5 +681,3 @@ token_t get_next_token(scanner_t *s){
     }
     error_exit(ERR_LEXICAL, tok.line, "neznamy znak '%c'", c);
 }
-    
-            
