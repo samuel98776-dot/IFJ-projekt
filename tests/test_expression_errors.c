@@ -3,7 +3,7 @@
 // File: test_expression_errors.c
 //
 // Authors:
-//          Matej Nunhardt (xnunham00)
+//   Matej Nunhardt (xnunham00)
 
 #define _POSIX_C_SOURCE 200809L
  
