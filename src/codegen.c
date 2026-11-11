@@ -38,24 +38,27 @@ void emit_string(const char *str) {
 
 // variable for generating unique IDs of Labels
 static int label_counter = 0;
+static DataType current_ret_type = TYPE_UNKNOWN;
 
 int codegen_next_label_id(void){
     return label_counter++;
 }
 
 void emit_label(int label_id){
-    printf("LABEL $%d\n", label_id);
+    printf("LABEL $L%d\n", label_id);
 }
+static void emit_func_label(const char *name)
+{ printf("LABEL $fn_%s\n", name); }
 
 
 void emit_jump(int label_id){
-  printf("JUMP $%d\n", label_id);
+  printf("JUMP $L%d\n", label_id);
 }
 
 
 void emit_jump_if_eq(int label_id, const char *op1, const char *op2){
     if (label_id >=0 && op1 != NULL && op2 !=NULL){
-        printf("JUMPIFEQ $%d %s %s \n", label_id, op1, op2);
+        printf("JUMPIFEQ $L%d %s %s \n", label_id, op1, op2);
     }
  }
 /*
@@ -109,7 +112,7 @@ void emit_builtin_ord(const char *dst, const char *src, const char *idx){
 
 void emit_builtin_chr(const char *dst, const char *char_code){
     if (dst != NULL && char_code != NULL) {
-        printf("INT2STR %s %s\n", dst, char_code);
+        printf("INT2CHAR %s %s\n", dst, char_code);
     }
 }
 
@@ -240,7 +243,7 @@ void emit_popframe(void){
 
 void emit_call(const char *func_label) {
     if (func_label != NULL) {
-        printf("CALL %s\n", func_label);
+        printf("CALL $fn_%s\n", func_label);
     }
 }
 
@@ -252,7 +255,8 @@ void emit_clears(void){
     printf("CLEARS\n");
 }
 
-void emit_codegen_helpers_def(void) {
+/*
+void emit_codehelpers_def(void) {
     printf("DEFVAR LF@__cond\n");
     
     printf("DEFVAR LF@__print_val\n");
@@ -260,6 +264,25 @@ void emit_codegen_helpers_def(void) {
     printf("DEFVAR LF@__arg1\n");
     printf("DEFVAR LF@__arg2\n");
     printf("DEFVAR LF@__arg3\n");
+}*/
+
+static void emit_global_helpers(void) {
+printf("DEFVAR GF@__ch\n");
+printf("DEFVAR GF@__i\n");
+printf("DEFVAR GF@__type\n");
+printf("DEFVAR GF@__tmp\n");  
+printf("DEFVAR GF@__cond\n");
+printf("DEFVAR GF@__print_val\n");
+printf("DEFVAR GF@__result\n");
+printf("DEFVAR GF@__arg\n");
+printf("DEFVAR GF@__arg1\n");
+printf("DEFVAR GF@__arg2\n");
+printf("DEFVAR GF@__arg3\n");
+printf("DEFVAR GF@__start\n");
+printf("DEFVAR GF@__end\n");
+printf("DEFVAR GF@__src\n");
+printf("DEFVAR GF@__idx\n");
+printf("DEFVAR GF@__code\n");
 }
 
 /*void emit_pops_lf(const char *dst){
@@ -268,6 +291,59 @@ void emit_codegen_helpers_def(void) {
     }
 }
 */
+static void collect_vars(Node *node){
+    if (node == NULL){
+        return;
+    }
+    switch(node->kind){
+        case NODE_BLOCK:
+        for (size_t i = 0; i < node->data.block.statements.count; i++){
+            collect_vars(node->data.block.statements.items[i]);
+        }
+        break;
+        case NODE_VAR_DEF:
+        printf("DEFVAR LF@%s\n", node->data.var_def.name);
+        break;
+        case NODE_IF:
+        collect_vars(node->data.if_stmt.then_branch);
+        collect_vars(node->data.if_stmt.else_branch);
+        break;
+        case NODE_WHILE:
+        collect_vars(node->data.while_stmt.body);
+        break;
+        default:
+        break;
+    }
+}
+
+static void gen_function_body(Node *body){
+    if (body->kind != NODE_BLOCK){
+        generate_code(body);
+        return;
+    }
+    NodeList *st = &body->data.block.statements;
+    if(st->count == 0){
+        printf("PUSHS nil@nil\n");
+        return;
+    }
+
+    for (size_t i = 0 ; i + 1 < st->count; i++){
+        generate_code(st->items[i]);
+    }
+    Node *last = st->items[st->count-1];
+    if(last->kind == NODE_EXPR_STMT){
+    generate_code(last->data.expr_stmt.expr);
+}   
+    else {
+        generate_code(last);
+        printf("PUSHS nil@nil\n");
+    }
+    if (current_ret_type == TYPE_UNIT){
+        printf("POPS GF@__tmp\n");
+        printf("PUSHS nil@nil\n");
+    }
+}
+
 void generate_code(Node *node){
     if (node == NULL)
     return;
@@ -275,7 +351,20 @@ void generate_code(Node *node){
     switch (node->kind){
     case NODE_PROGRAM:{
         emit_prologue();
+        emit_global_helpers();
+
+        const char *main_name = NULL;
         for (size_t i = 0; i <node->data.program.functions.count; i++){
+        Node *f = node->data.program.functions.items[i];
+        if (f->data.func_def.is_main){
+            main_name = f->data.func_def.name;
+        }
+    }
+    if (main_name != NULL){
+    emit_call(main_name);
+    printf("EXIT int@0\n");
+    }
+    for (size_t i = 0; i < node->data.program.functions.count; i++){
         generate_code(node->data.program.functions.items[i]);
     }
     break;
@@ -291,117 +380,177 @@ void generate_code(Node *node){
     case NODE_CALL: {
         if (strcmp(node->data.call.name, "print") == 0){
             for (size_t i = 0; i < node->data.call.args.count; i++){
+                int label_plain = codegen_next_label_id();
+                int label_end = codegen_next_label_id();
                 generate_code(node->data.call.args.items[i]);
-                printf("POPS LF@__print_val\n");
-                emit_builtin_print("LF@__print_val");
+                printf("POPS GF@__print_val\n");
+
+                printf("TYPE GF@__type GF@__print_val\n");
+                printf("JUMPIFNEQ $L%d GF@__type string@nil\n", label_plain);
+                emit_builtin_print("string@()");
+                emit_jump(label_end);
+
+                emit_label(label_plain);
+                emit_builtin_print("GF@__print_val");
+                
+                emit_label(label_end);
             }
+            printf("PUSHS nil@nil\n");
             break;
         }
 
-        else if (strcmp(node->data.call.name, "length")== 0){
+        else if (strcmp(node->data.call.name, "strLength")== 0){
             generate_code(node->data.call.args.items[0]);
-            printf("POPS LF@__arg1\n");
+            printf("POPS GF@__arg1\n");
 
-            emit_builtin_length("LF@__result", "LF@__arg1");
-            printf("PUSHS LF@__result\n");
+            emit_builtin_length("GF@__result", "GF@__arg1");
+            printf("PUSHS GF@__result\n");
             break;
         }
 
         else if (strcmp(node->data.call.name, "readInt") == 0){
-            emit_builtin_read("LF@__result", "string@int");
-            printf("PUSHS LF@__result\n");
+            emit_builtin_read("GF@__result", "int");
+            printf("PUSHS GF@__result\n");
             break;
         }
 
         else if (strcmp(node->data.call.name, "readDouble") == 0){
-            emit_builtin_read("LF@__result", "string@float");
-            printf("PUSHS LF@__result\n");
+            emit_builtin_read("GF@__result", "float");
+            printf("PUSHS GF@__result\n");
+            break;
+        }
+        
+        else if (strcmp(node->data.call.name, "readLine") == 0){
+            emit_builtin_read("GF@__result", "string");
+            printf("PUSHS GF@__result\n");
+            break;
+        }
+
+        else if(strcmp(node->data.call.name, "readBoolean") == 0){
+            emit_builtin_read("GF@__result", "bool");
+            printf("PUSHS GF@__result\n");
             break;
         }
 
         else if (strcmp(node->data.call.name, "subStr") == 0){
-            generate_code(node->data.call.args.items[2]); 
-            printf("POPS LF@__end\n");
-            generate_code(node->data.call.args.items[1]); 
-            printf("POPS LF@__start\n");
-            generate_code(node->data.call.args.items[0]); 
-            printf("POPS LF@__src\n");
+            int label_bad = codegen_next_label_id();
+            int label_loop = codegen_next_label_id();
+            int label_done = codegen_next_label_id();
 
-            emit_builtin_substring("LF@__result", "LF@__src", "LF@__start", "LF@__end");
-            printf("PUSHS LF@__result\n");
+            generate_code(node->data.call.args.items[0]); 
+            generate_code(node->data.call.args.items[1]); 
+            generate_code(node->data.call.args.items[2]); 
+            printf("POPS GF@__end\n");
+            printf("POPS GF@__start\n");
+            printf("POPS GF@__src\n");
+            //start <0
+            printf("LT GF@__cond GF@__start int@0\n");
+            emit_jump_if_eq(label_bad, "GF@__cond", "bool@true");
+            // end <0
+            printf("LT GF@__cond GF@__end int@0\n");
+            emit_jump_if_eq(label_bad, "GF@__cond", "bool@true");
+            // start > end
+            printf("GT GF@__cond GF@__start GF@__end\n");
+            emit_jump_if_eq(label_bad, "GF@__cond", "bool@true");
+
+            emit_builtin_length("GF@__arg", "GF@__src");
+            // start >= length
+            printf("LT GF@__cond GF@__start GF@__arg\n");
+            emit_jump_if_eq(label_bad, "GF@__cond", "bool@false");
+
+            //end > length
+            printf("GT GF@__cond GF@__end GF@__arg\n");
+            emit_jump_if_eq(label_bad, "GF@__cond", "bool@true");
+
+            printf("MOVE GF@__result string@\n");
+            printf("MOVE GF@__i GF@__start\n");
+
+            emit_label(label_loop);
+            emit_jump_if_eq(label_done, "GF@__i", "GF@__end");
+            printf("GETCHAR GF@__ch GF@__src GF@__i\n");
+            printf("CONCAT GF@__result GF@__result GF@__ch\n");
+            printf("ADD GF@__i GF@__i int@1\n");
+            emit_jump(label_loop);
+
+            emit_label(label_bad);
+            printf("EXIT int@40\n");
+
+            emit_label(label_done);
+            printf("PUSHS GF@__result\n");
             break;
         }
 
         else if (strcmp(node->data.call.name, "ord") == 0) {
-            generate_code(node->data.call.args.items[1]); 
-            printf("POPS LF@__idx\n");
+            int label_bad = codegen_next_label_id();   
+            int label_end = codegen_next_label_id();
             generate_code(node->data.call.args.items[0]); 
-            printf("POPS LF@__src\n");
+            generate_code(node->data.call.args.items[1]); 
+            printf("POPS GF@__idx\n");
+            printf("POPS GF@__src\n");
 
-            emit_builtin_ord("LF@__result", "LF@__src", "LF@__idx");
-            printf("PUSHS LF@__result\n");
+            printf("LT GF@__cond GF@__idx int@0\n");
+            emit_jump_if_eq(label_bad, "GF@__cond", "bool@true");
+
+            emit_builtin_length("GF@__arg", "GF@__src");
+            printf("LT GF@__cond GF@__idx GF@__arg\n");
+            emit_jump_if_eq(label_bad, "GF@__cond", "bool@false");
+
+            emit_builtin_ord("GF@__result", "GF@__src", "GF@__idx");
+            emit_jump(label_end);
+
+            emit_label(label_bad);
+            printf("MOVE GF@__result int@-1\n");
+
+            emit_label(label_end);
+            printf("PUSHS GF@__result\n");
             break;
         }
 
         else if (strcmp(node->data.call.name, "chr") == 0) {
             generate_code(node->data.call.args.items[0]); 
-            printf("POPS LF@__code\n");
+            printf("POPS GF@__code\n");
 
-            emit_builtin_chr("LF@__result", "LF@__code");
-            printf("PUSHS LF@__result\n");
+            emit_builtin_chr("GF@__result", "GF@__code");
+            printf("PUSHS GF@__result\n");
             break;
         }
 
-        else if (strcmp(node->data.call.name, "int2float") == 0) {
+        else if (strcmp(node->data.call.name, "toInt") == 0) {
             generate_code(node->data.call.args.items[0]); 
-            printf("POPS LF@__arg\n");
-            emit_builtin_int2float("LF@__result", "LF@__arg");
-            printf("PUSHS LF@__result\n");
+            printf("POPS GF@__arg\n");
+            emit_builtin_float2int("GF@__result", "GF@__arg");
+            printf("PUSHS GF@__result\n");
             break;
         }
 
-        else if (strcmp(node->data.call.name, "float2int") == 0) {
-            generate_code(node->data.call.args.items[0]); 
-            printf("POPS LF@__arg\n");
-            emit_builtin_float2int("LF@__result", "LF@__arg");
-            printf("PUSHS LF@__result\n");
-            break;
-        }
-
-        else if (strcmp(node->data.call.name, "int2string") == 0) {
-            generate_code(node->data.call.args.items[0]); 
-            printf("POPS LF@__arg\n");
-            emit_builtin_int2string("LF@__result", "LF@__arg");
-            printf("PUSHS LF@__result\n");
-            break;
-        }
-
-        emit_createframe();
+        //TODO: toStr po semantike
+        
         for (size_t i = 0; i < node->data.call.args.count; i++){
             generate_code(node->data.call.args.items[i]);
-            //TODO: mena argumentov 
         }
         emit_call(node->data.call.name);
         break;
     }
 
     case NODE_FUNC_DEF:{
-    emit_label(node->data.func_def.name);
-
+    current_ret_type = node->data.func_def.return_type;
+    emit_func_label(node->data.func_def.name);
+    emit_createframe();
     emit_pushframe();
+    collect_vars(node->data.func_def.body);
+    
+    for (size_t i = node->data.func_def.param_count; i > 0; i--){
+        const char *p = node->data.func_def.params[i-1].name;
+        printf("DEFVAR LF@%s\n", p);
+        printf("POPS LF@%s\n", p);
+    }
 
-    emit_codegen_helpers_def();
-
-    generate_code(node->data.func_def.body);
-
+    gen_function_body(node->data.func_def.body);
     emit_popframe();
     emit_return();
-
     break;
     }
-    case NODE_VAR_DEF:{
-        printf("DEFVAR LF@%s\n",node->data.var_def.name );
-    
+    case NODE_VAR_DEF:{    
     if(node->data.var_def.init != NULL){
         generate_code(node->data.var_def.init);
         
@@ -423,9 +572,9 @@ void generate_code(Node *node){
         int label_end = codegen_next_label_id();
 
         generate_code(node->data.if_stmt.cond);
-        printf("POPS LF@__cond\n");
+        printf("POPS GF@__cond\n");
 
-        emit_jump_if_eq(label_else, "LF@__cond", "bool@false");
+        emit_jump_if_eq(label_else, "GF@__cond", "bool@false");
 
         generate_code(node->data.if_stmt.then_branch);
 
@@ -449,9 +598,9 @@ void generate_code(Node *node){
 
         generate_code(node->data.while_stmt.cond);
 
-        printf("POPS LF@__cond\n");
+        printf("POPS GF@__cond\n");
 
-        emit_jump_if_eq(label_end, "LF@__cond", "bool@false");
+        emit_jump_if_eq(label_end, "GF@__cond", "bool@false");
 
         generate_code(node->data.while_stmt.body);
 
@@ -465,8 +614,14 @@ void generate_code(Node *node){
         if (node->data.ret.value != NULL){
             generate_code(node->data.ret.value);
         }
+        else{
+            printf("PUSHS nil@nil\n");
+        }
+        if(current_ret_type == TYPE_UNIT){
+            printf("POPS GF@__tmp\n");
+            printf("PUSHS nil@nil\n");
+        }
         emit_popframe();
-
         emit_return();
 
         break;
@@ -474,14 +629,44 @@ void generate_code(Node *node){
 
     case NODE_EXPR_STMT:{
         generate_code(node->data.expr_stmt.expr);
-
-        emit_clears();
+        printf("POPS GF@__tmp\n");
         break;
     }
 
     case NODE_BINOP:{
+
+        //BOOLTHEN extensions
+        if(node->data.binop.op == OP_AND){
+        int label_false = codegen_next_label_id();
+        int label_end = codegen_next_label_id();
         generate_code(node->data.binop.left);
+        printf("POPS GF@__cond\n");
+        emit_jump_if_eq(label_false, "GF@__cond", "bool@false");
         generate_code(node->data.binop.right);
+        emit_jump(label_end);
+        emit_label(label_false);
+        printf("PUSHS bool@false\n");
+        emit_label(label_end);
+        break;
+        }
+
+        if(node->data.binop.op ==  OP_OR){
+            int label_true = codegen_next_label_id();
+            int label_end = codegen_next_label_id();
+
+            generate_code(node->data.binop.left);
+            printf("POPS GF@__cond\n");
+            emit_jump_if_eq(label_true, "GF@__cond", "bool@true");
+            generate_code(node->data.binop.right);
+            emit_jump(label_end);
+            emit_label(label_true);
+            printf("PUSHS bool@true\n");
+            emit_label(label_end);
+            break;
+        }
+
+    generate_code(node->data.binop.left);
+    generate_code(node->data.binop.right);
 
     switch (node->data.binop.op){
         case OP_PLUS:
@@ -516,12 +701,6 @@ void generate_code(Node *node){
         case OP_NOT_EQUAL:
         emit_eqs();
         emit_nots();
-        break;
-        case OP_AND:
-        emit_ands();
-        break;
-        case OP_OR:
-        emit_ors();
         break;
         default: break;
         }

@@ -6,9 +6,16 @@
 //	Jakub Jastrabík (xjastrj00)
 //   Matej Nunhardt  (xnunham00)
 
+
+#ifndef CODEGEN_H
+#define CODEGEN_H
+
 #include <stdbool.h>
 #include <stdio.h>
-#include <ast.h>
+#include "ast.h"
+#include <string.h>
+#include "error.h"
+#include <stdlib.h>
 
 void emit_int(long long value); // TODO:make static in codegen.c and remove from
                                 // header(now only for testing)
@@ -210,14 +217,12 @@ void emit_call(const char *function_label);
  * @brief Generates code to return from a function
  */
 void emit_return(void);
-/*
-/**
- * @brief Generates code to pop from stack to lf
- * @param dst Destination operand
- 
-void emit_pops_lf(const char *dst); */
 
 /**
  * @brief Generates code to clear stack
  */
-void emit_clears(void); 
+void emit_clears(void);
+
+void generate_code(Node *node);
+
+#endif 
