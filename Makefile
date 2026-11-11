@@ -22,7 +22,7 @@ $(TARGET): $(OBJ)
 	$(CC) $(CFLAGS) $(OBJ) -o $(TARGET)
 
 clean:
-	rm -f $(OBJ) $(TARGET) $(DEP) $(TEST_TARGET)
+	rm -f src/*.o src/*.d $(TARGET) $(TEST_TARGET)
 
 test: $(TEST_SRC)
 	$(CC) -std=c11 -Wall -Wextra -g -Isrc $(TEST_SRC) -o $(TEST_TARGET)
