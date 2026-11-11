@@ -12,17 +12,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-
-// data types of language IFJ26
-typedef enum {
-  TYPE_INT,
-  TYPE_DOUBLE,
-  TYPE_STRING,
-  TYPE_UNIT,
-  TYPE_BOOL,
-  TYPE_UNKNOWN,
-  TYPE_ANY
-} DataType;
+#include "types.h"
 
 typedef enum { SYM_VARIABLE, SYM_FUNCTION } SymbolKind;
 
