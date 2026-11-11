@@ -1,17 +1,25 @@
 // Project: Implementation of a compiler for the imperative language IFJ26
 //
-// File: ast.h
+// File: ast.c
 //
 // Authors:
-//	Matej Nunhardt (xnunham00)
+//   Matej Nunhardt (xnunham00)
 
 #include "ast.h"
 #include "error.h"
 #include <stdlib.h>
 #include <string.h>
 
+/**
+ * @brief Allocates a new node of the given kind, common part of all
+ * constructors
+ * @param kind Kind of the new node
+ * @return New zeroed node with type TYPE_UNKNOWN
+ */
 static Node *node_new(NodeKind kind) {
   Node *node = error_malloc(sizeof *node);
+  // zero the node, so all pointers in data are NULL and all lists are empty,
+  // then ast_free works even if some fields were never set
   memset(node, 0, sizeof *node);
   node->kind = kind;
   node->type = TYPE_UNKNOWN;
@@ -103,6 +111,7 @@ Node *ast_new_literal(Literal lit) {
   Node *node = node_new(NODE_LITERAL);
   node->data.literal.lit = lit;
 
+  // the node gets its own copy of the string, the caller frees the original
   if (lit.type == TYPE_STRING) {
     node->data.literal.lit.value.string_val =
         error_strdup(node->data.literal.lit.value.string_val);
@@ -123,9 +132,10 @@ Node *ast_new_func_def(const char *name, Param *params, size_t param_count,
   return node;
 }
 
-bool node_list_append(NodeList *list, Node *node) {
+void node_list_append(NodeList *list, Node *node) {
   if (list->count == list->capacity) {
     size_t new_capacity;
+    // start with 4 places, then double the capacity each time it is full
     if (list->capacity == 0) {
       new_capacity = 4;
     } else {
@@ -138,9 +148,12 @@ bool node_list_append(NodeList *list, Node *node) {
   }
   list->items[list->count] = node;
   list->count++;
-  return true;
 }
 
+/**
+ * @brief Frees all nodes in the list and the array itself
+ * @param list List to free, the list structure itself is not freed
+ */
 static void node_list_free(NodeList *list) {
   for (size_t i = 0; i < list->count; i++) {
     ast_free(list->items[i]);

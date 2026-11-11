@@ -49,6 +49,7 @@ static const char *op_name(Operator op) {
   case OP_OR: return "||";
   case OP_NOT: return "!";
   case OP_NEG: return "neg";
+  case OP_INT2FLOAT: return "int2float";
   }
   return "?";
 }
