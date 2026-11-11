@@ -22,7 +22,7 @@ $(TARGET): $(OBJ)
 	$(CC) $(CFLAGS) $(OBJ) -o $(TARGET) 
 
 clean:
-	rm -f $(OBJ) $(TARGET) $(DEP) $(TEST_SYM_TARGET)
+	rm -f src/*.o src/*.d $(OBJ) $(TARGET) $(DEP) $(TEST_SYM_TARGET)
 
 test_symtable: $(TEST_SYM_SRC)
 	$(CC) -std=c11 -Wall -Wextra -g -Isrc $(TEST_SYM_SRC) -o $(TEST_SYM_TARGET)
