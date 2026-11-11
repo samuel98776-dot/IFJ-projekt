@@ -4,15 +4,14 @@
 //
 // Authors:
 //	 Jakub Jastrabík (xjastrj00)
+//   Matej Nunhardt  (xnunham00)
 
 #include "stack.h"
+#include "error.h"
 #include <stdlib.h>
 
 Stack *stack_init(void) {
-  Stack *s = (Stack *)malloc(sizeof(Stack));
-  if (s == NULL) {
-    return NULL;
-  }
+  Stack *s = error_malloc(sizeof *s);
   s->top = NULL;
   s->size = 0;
   return s;
@@ -22,11 +21,7 @@ bool stack_push(Stack *s, void *data) {
   if (s == NULL) {
     return false;
   }
-  StackNode *new_node = (StackNode *)malloc(sizeof(StackNode));
-  if (new_node == NULL) {
-    return false;
-  }
-
+  StackNode *new_node = error_malloc(sizeof *new_node);
   new_node->data = data;
   new_node->next = s->top;
   s->top = new_node;
