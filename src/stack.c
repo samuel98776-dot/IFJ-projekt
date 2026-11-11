@@ -3,7 +3,7 @@
 // File: stack.c
 //
 // Authors:
-//	 Jakub Jastrabík (xjastrj00)
+//   Jakub Jastrabík (xjastrj00)
 //   Matej Nunhardt  (xnunham00)
 
 #include "stack.h"
@@ -65,6 +65,8 @@ void stack_free(Stack *s) {
 
   StackNode *current = s->top;
   while (current != NULL) {
+    // save the next node before freeing the current one
+    // after free(current) its next pointer can no longer be read
     StackNode *next_node = current->next;
     free(current);
     current = next_node;
@@ -73,8 +75,9 @@ void stack_free(Stack *s) {
 }
 
 void stack_clear(Stack *s) {
-  if (s == NULL)
+  if (s == NULL) {
     return;
+  }
   while (!stack_is_empty(s)) {
     stack_pop(s);
   }
