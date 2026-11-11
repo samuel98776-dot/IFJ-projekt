@@ -9,6 +9,7 @@
 
 #include "symtable.h"
 #include "hashtable.h"
+#include "error.h"
 #include <stdlib.h>
 
 struct Symtable {
@@ -32,11 +33,7 @@ static void symbol_free(void *value) {
 }
 
 static Symbol *table_insert(Htable *table, const char *name, Symbol sym) {
-  Symbol *new_sym = malloc(sizeof *new_sym);
-
-  if (new_sym == NULL) {
-    return NULL;
-  }
+  Symbol *new_sym = error_malloc(sizeof *new_sym);
   *new_sym = sym;
 
   if (hashtable_insert(table, name, new_sym) != HT_INSERTED) {
@@ -47,47 +44,30 @@ static Symbol *table_insert(Htable *table, const char *name, Symbol sym) {
 }
 
 Symtable *symtable_create(void) {
-  Symtable *st = malloc(sizeof *st);
-  if (st == NULL) {
-    return NULL;
-  }
+  Symtable *st = error_malloc(sizeof *st);
 
-  st->scopes = malloc(SCOPES_INITIAL_CAPACITY * sizeof *st->scopes);
-  if (st->scopes == NULL) {
-    free(st);
-    return NULL;
-  }
+  st->scopes = error_malloc(SCOPES_INITIAL_CAPACITY * sizeof *st->scopes);
   st->count = 0;
   st->capacity = SCOPES_INITIAL_CAPACITY;
-
-  if (symtable_scope_push(st) == false) {
-    free(st->scopes);
-    free(st);
-    return NULL;
-  }
+  symtable_scope_push(st);
   return st;
 }
 
-bool symtable_scope_push(Symtable *st) {
+void symtable_scope_push(Symtable *st) {
   if (st->count == st->capacity) {
     Htable **new_scopes =
-        realloc(st->scopes, st->capacity * 2 * sizeof *st->scopes);
-    if (new_scopes == NULL) {
-      return false;
-    }
+        error_realloc(st->scopes, st->capacity * 2 * sizeof *st->scopes);
 
     st->scopes = new_scopes;
     st->capacity = st->capacity * 2;
   }
   Htable *hashtable = hashtable_create();
   if (hashtable == NULL) {
-    return false;
+    error_exit(ERR_INTERNAL, 0, "Memory allocation failed");
   }
 
   st->scopes[st->count] = hashtable;
   st->count++;
-
-  return true;
 }
 
 void symtable_scope_pop(Symtable *st) {

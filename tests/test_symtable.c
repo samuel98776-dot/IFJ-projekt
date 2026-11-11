@@ -98,8 +98,8 @@ static void test_shadowing(void) {
 
   symtable_insert(st, "a", make_var(TYPE_INT, false));
   symtable_insert(st, "outer_only", make_var(TYPE_BOOL, false));
-
-  CHECK(symtable_scope_push(st), "scope_push succeeds");
+  symtable_scope_push(st);
+  
   CHECK(symtable_insert(st, "a", make_var(TYPE_STRING, false)) != NULL,
         "insert 'a' in inner scope succeeds (shadowing)");
 

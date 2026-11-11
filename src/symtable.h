@@ -53,7 +53,7 @@ Symtable *symtable_create(void);
 
 void symtable_destroy(Symtable *st);
 
-bool symtable_scope_push(Symtable *st);
+void symtable_scope_push(Symtable *st);
 
 void symtable_scope_pop(Symtable *st);
 

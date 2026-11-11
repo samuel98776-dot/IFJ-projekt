@@ -14,7 +14,7 @@ HDR = $(wildcard src/*.h)
 
 TARGET = ifj26
 
-TEST_SYM_SRC = tests/test_symtable.c src/symtable.c src/hashtable.c
+TEST_SYM_SRC = tests/test_symtable.c src/symtable.c src/hashtable.c src/error.c
 TEST_SYM_TARGET = test_symtable
 build: $(TARGET)
 
