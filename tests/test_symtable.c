@@ -1,19 +1,31 @@
-/*
- * Project: Implementation of a compiler for the imperative language IFJ26
- *
- * File: test_symtable.c
- *
- * Authors:
- *    Matej Nunhardt (xnunham00)
- */
+// Project: Implementation of a compiler for the imperative language IFJ26
+//
+// File: test_symtable.c
+//
+// Authors:
+//   Matej Nunhardt (xnunham00)
+
+// AI-generated code:
+// Prompt: "Write unit tests in C for my symbol table. Use a CHECK macro that
+// prints OK or FAIL and counts the results. Test create and destroy, insert
+// and lookup, a duplicate name in the same scope, shadowing in a nested scope,
+// scope_pop and lookup_current, insert_global from a nested scope, 1000
+// inserts to test the hash table resize, and destroy with non-empty scopes
+// (checked with valgrind)."
+// (+ attached symtable.h and symtable.c)
 
 #include "symtable.h"
 #include <stdio.h>
 #include <stdlib.h>
 
-static int passed = 0;
-static int failed = 0;
+static int passed = 0; // number of passed checks
+static int failed = 0; // number of failed checks
 
+/**
+ * @brief Checks a condition, prints OK or FAIL and counts the result
+ *
+ * do { } while (0) makes the macro behave like a single statement.
+ */
 #define CHECK(cond, msg)                                                       \
   do {                                                                         \
     if (cond) {                                                                \
@@ -25,6 +37,12 @@ static int failed = 0;
     }                                                                          \
   } while (0)
 
+/**
+ * @brief Creates a variable symbol
+ * @param type Type of the variable
+ * @param is_mutable True for var, false for val
+ * @return Variable symbol
+ */
 static Symbol make_var(DataType type, bool is_mutable) {
   Symbol s;
   s.kind = SYM_VARIABLE;
@@ -33,7 +51,13 @@ static Symbol make_var(DataType type, bool is_mutable) {
   return s;
 }
 
-// param_types is allocated with malloc, because symbol_free frees it
+/**
+ * @brief Creates a function symbol with all parameters of type Int
+ * @param ret Return type
+ * @param param_count Number of parameters
+ * @return Function symbol, param_types is allocated with malloc, because
+ *         symbol_free in the symbol table frees it
+ */
 static Symbol make_func(DataType ret, size_t param_count) {
   Symbol s;
   s.kind = SYM_FUNCTION;
@@ -51,6 +75,9 @@ static Symbol make_func(DataType ret, size_t param_count) {
   return s;
 }
 
+/**
+ * @brief Test 1: an empty symbol table can be created and destroyed
+ */
 static void test_create_destroy(void) {
   printf("[1] create + destroy\n");
   Symtable *st = symtable_create();
@@ -58,6 +85,9 @@ static void test_create_destroy(void) {
   symtable_destroy(st);
 }
 
+/**
+ * @brief Tests 2-3: an inserted symbol is found, a missing one is not
+ */
 static void test_insert_lookup(void) {
   printf("[2-3] insert + lookup\n");
   Symtable *st = symtable_create();
@@ -76,6 +106,9 @@ static void test_insert_lookup(void) {
   symtable_destroy(st);
 }
 
+/**
+ * @brief Test 4: a second symbol with the same name in one scope is refused
+ */
 static void test_duplicate(void) {
   printf("[4] duplicate in same scope\n");
   Symtable *st = symtable_create();
@@ -92,14 +125,19 @@ static void test_duplicate(void) {
   symtable_destroy(st);
 }
 
+/**
+ * @brief Tests 5-7: shadowing in a nested scope, scope_pop, lookup_current
+ */
 static void test_shadowing(void) {
   printf("[5-7] shadowing, scope_pop, lookup_current\n");
   Symtable *st = symtable_create();
 
+  // global scope: a (int), outer_only
   symtable_insert(st, "a", make_var(TYPE_INT, false));
   symtable_insert(st, "outer_only", make_var(TYPE_BOOL, false));
+
+  // nested scope: a (string) shadows the outer a
   symtable_scope_push(st);
-  
   CHECK(symtable_insert(st, "a", make_var(TYPE_STRING, false)) != NULL,
         "insert 'a' in inner scope succeeds (shadowing)");
 
@@ -112,6 +150,7 @@ static void test_shadowing(void) {
   CHECK(symtable_lookup_current(st, "outer_only") == NULL,
         "lookup_current does not see the outer scope");
 
+  // after closing the nested scope the outer a is visible again
   symtable_scope_pop(st);
 
   found = symtable_lookup(st, "a");
@@ -125,6 +164,9 @@ static void test_shadowing(void) {
   symtable_destroy(st);
 }
 
+/**
+ * @brief Test 8: insert_global from a nested scope stores into scope 0
+ */
 static void test_insert_global(void) {
   printf("[8] insert_global from nested scope\n");
   Symtable *st = symtable_create();
@@ -148,6 +190,9 @@ static void test_insert_global(void) {
   symtable_destroy(st);
 }
 
+/**
+ * @brief Test 9: many symbols in one scope, the hash table must grow
+ */
 static void test_many(void) {
   printf("[9] 1000 inserts (hashtable resize)\n");
   Symtable *st = symtable_create();
@@ -163,7 +208,8 @@ static void test_many(void) {
   }
   CHECK(all_inserted, "all 1000 inserts succeed");
 
-  // the name buffer was reused, so this also checks that the hashtable copies keys
+  // the name buffer was reused, so this also checks that the hash table
+  // copies the keys
   for (int i = 0; i < 1000; i++) {
     snprintf(name, sizeof name, "v%d", i);
     if (symtable_lookup(st, name) == NULL) {
@@ -176,6 +222,9 @@ static void test_many(void) {
   symtable_destroy(st);
 }
 
+/**
+ * @brief Test 10: destroy frees all scopes and symbols, checked by valgrind
+ */
 static void test_destroy_nonempty(void) {
   printf("[10] destroy with non-empty scopes (check with valgrind)\n");
   Symtable *st = symtable_create();
@@ -191,6 +240,7 @@ static void test_destroy_nonempty(void) {
   symtable_scope_push(st);
   symtable_insert(st, "z", make_var(TYPE_STRING, true));
 
+  // the scopes are not popped, destroy must free them all
   symtable_destroy(st);
   CHECK(true, "destroy finished (valgrind must report 0 leaks)");
 }
