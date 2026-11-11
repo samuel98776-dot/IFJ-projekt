@@ -2,3 +2,5 @@
 *.d
 ifj26
 test_expression
+test_expression_errors
+test_symtable
