@@ -1,11 +1,20 @@
 #!/bin/bash
-# usage: ./run_tests.sh   (run in the folder with test_codegen and the interpreter)
-IC=./ic26int-linux-x86_64
+# Project: Implementation of a compiler for the imperative language IFJ26
+#
+# File: run_tests.sh
+#
+# Authors:
+#   Jakub Jastrabík (xjastrj00)
+#   Matej Nunhardt (xnunham00)
+#
+# usage: make test_codegen (run from the project root, interpreter in the root)
+
+IC=${IC:-./ic26int-linux-x86_64}
 pass=0; fail=0
 
 check() {   # check <test id> <expected stdout> <expected exit code>
-  ./test_codegen "$1" > "t$1.code" || { echo "FAIL $1: codegen crashed"; fail=$((fail+1)); return; }
-  out=$($IC "t$1.code" < /dev/null 2>/dev/null)
+  ./test_codegen "$1" > "/tmp/t$1.code" || { echo "FAIL $1: codegen crashed"; fail=$((fail+1)); return; }
+  out=$($IC "/tmp/t$1.code" < /dev/null 2>/dev/null)
   rc=$?
   if [ "$out" == "$2" ] && [ "$rc" == "$3" ]; then
     echo "ok   $1"; pass=$((pass+1))
@@ -13,8 +22,6 @@ check() {   # check <test id> <expected stdout> <expected exit code>
     echo "FAIL $1: got '$out' rc=$rc, expected '$2' rc=$3"; fail=$((fail+1))
   fi
 }
-
-gcc -Wall -Wextra -o test_codegen test_codegen.c codegen.c ast.c error.c || exit 1
 
 check 1  "5"   0
 check 2  "5"   0
@@ -35,3 +42,4 @@ check 16 "A"   0
 check 17 "5"   0
 
 echo "passed: $pass, failed: $fail"
+[ "$fail" -eq 0 ]

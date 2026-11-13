@@ -3,7 +3,7 @@
 // File: codegen.h
 //
 // Authors:
-//	Jakub Jastrabík (xjastrj00)
+//   Jakub Jastrabík (xjastrj00)
 //   Matej Nunhardt  (xnunham00)
 
 
@@ -13,9 +13,6 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include "ast.h"
-#include <string.h>
-#include "error.h"
-#include <stdlib.h>
 
 void emit_int(long long value); // TODO:make static in codegen.c and remove from
                                 // header(now only for testing)

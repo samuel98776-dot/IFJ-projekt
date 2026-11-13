@@ -1,13 +1,15 @@
 // Project: Implementation of a compiler for the imperative language IFJ26
 //
-// File: codegen.h
+// File: codegen.c
 //
 // Authors:
 //	 Jakub Jastrabík (xjastrj00)
 //   Matej Nunhardt  (xnunham00)
 
 #include "codegen.h"
+#include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 
 // 1. Constants
 void emit_int(long long value) { // long long - spec.section 7.3 : "int in
