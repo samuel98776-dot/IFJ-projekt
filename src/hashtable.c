@@ -72,13 +72,16 @@ Htable* hashtable_create(void){
     return t;
 }
 
-void hashtable_destroy(Htable *t){
-    if(t == NULL)
+void hashtable_destroy(Htable *t, void (*free_value)(void *)){
+    if (t == NULL)
         return;
 
-    for(size_t i = 0; i<t->capacity; i++)
+    for (size_t i = 0; i < t->capacity; i++) {
+        if (free_value != NULL && t->slots[i].value != NULL)
+            free_value(t->slots[i].value);
         free(t->slots[i].key);
-    
+    }
+
     free(t->slots);
     free(t);
 }
