@@ -48,9 +48,6 @@ static void statement_list(Node *block_);
 static Node *simple_statement(void);
 static void simple_line(Node *block_);
 static Node *rest_after_identifier(const char *name, size_t line);
-static Node *expression_or_call(void);
-static void arguments(Node *call);
-static Node *argument(void);
 static DataType optional_type(void);
 static Node *expression(void);
 static Node *expression_rest(token_t *first);
@@ -157,7 +154,7 @@ static Node *fnc_body(void) {
     advance();
     return block();
   }
-  Node *body = expression_or_call();
+  Node *body = expression();
   expected_type(TOK_EOL, "Koniec riadku za telom funkcie");
   return body;
 }
@@ -215,7 +212,7 @@ static Node *simple_statement(void) {
     advance();
     DataType declared = optional_type();
     expected_type(TOK_ASSIGN, "'='");
-    Node *init = expression_or_call();
+    Node *init = expression();
     Node *node = ast_new_var_def(name, is_mutable, declared, init);
     free(name);
     node->line = line;
@@ -225,7 +222,7 @@ static Node *simple_statement(void) {
     advance();
     Node *value = NULL;
     if (token.type != TOK_EOL && token.type != TOK_SEMICOLON) {
-      value = expression_or_call();
+      value = expression();
     }
     Node *node = ast_new_return(value);
     node->line = line;
@@ -248,21 +245,13 @@ static Node *rest_after_identifier(const char *name, size_t line) {
 
   if (token.type == TOK_ASSIGN) {
     advance();
-    Node *value = expression_or_call();
+    Node *value = expression();
     Node *node = ast_new_assign(name, value);
     node->line = line;
     return node;
 
-  } else if (token.type == TOK_L_PTHESIS) {
-    advance();
-    Node *call = ast_new_call(name);
-    call->line = line;
-    arguments(call);
-    expected_type(TOK_R_PTHESIS, "')'");
-    Node *node = ast_new_expr_stmt(call);
-    node->line = line;
-    return node;
-  } else {
+  }
+  else {
     token_t first = {.type = TOK_IDENTIFIER, .line = line, .value.string = error_strdup(name)};
     Node *node = ast_new_expr_stmt(expression_rest(&first));
     node->line = line;
@@ -270,76 +259,7 @@ static Node *rest_after_identifier(const char *name, size_t line) {
   }
 }
 
-static Node *expression_or_call(void) {
-  if (token.type == TOK_IDENTIFIER) {
-    size_t line = token.line;
-    char *name = error_strdup(token.value.string);
-    advance();
-    if (token.type == TOK_L_PTHESIS) {
-      advance();
-      Node *call = ast_new_call(name);
-      call->line = line;
-      free(name);
-      arguments(call);
-      expected_type(TOK_R_PTHESIS, "')'");
-      return call;
-    }
-    token_t first = {.type = TOK_IDENTIFIER, .line = line, .value.string = name};
-    return expression_rest(&first);
-  }
-  return expression();
-}
 
-static void arguments(Node *call) {
-  if (token.type == TOK_R_PTHESIS) {
-    return;
-  } else {
-    while (token.type != TOK_R_PTHESIS) {
-      node_list_append(&call->data.call.args, argument());
-      if (token.type != TOK_COMMA) {
-        break;
-      } else {
-        advance();
-        if (token.type == TOK_R_PTHESIS) {
-          break;
-        }
-      }
-    }
-  }
-}
-
-static Node *argument(void) {
-
-  size_t line = token.line;
-  Node *node;
-
-  if (token.type == TOK_IDENTIFIER) {
-    node = ast_new_var(token.value.string);
-    advance();
-  } else if (token.type == TOK_WHOLE_NUM) {
-    Literal lit = {.type = TYPE_INT, .value.int_val = token.value.whole_num};
-    node = ast_new_literal(lit);
-    advance();
-  } else if (token.type == TOK_DECIMAL_NUM) {
-    Literal lit = {.type = TYPE_DOUBLE,
-                   .value.double_val = token.value.decimal_num};
-    node = ast_new_literal(lit);
-    advance();
-  } else if (token.type == TOK_STRING_LIT) {
-    Literal lit = {.type = TYPE_STRING, .value.string_val = token.value.string};
-    node = ast_new_literal(lit);
-    advance();
-  } else if (token.type == TOK_L_PTHESIS) {
-    advance();
-    expected_type(TOK_R_PTHESIS, "')'");
-    Literal lit = {.type = TYPE_UNIT};
-    node = ast_new_literal(lit);
-  } else {
-    error_exit(ERR_SYNTAX, (int)token.line, "ocakaval sa argument");
-  }
-  node->line = line;
-  return node;
-}
 
 static Node *if_construct(void) {
   size_t line = token.line;

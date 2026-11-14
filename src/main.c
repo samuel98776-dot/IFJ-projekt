@@ -30,6 +30,6 @@ int main(void) {
   scanner = scanner_create(stdin);
   error_register_cleanup(cleanup);
   parse_program(scanner, &root);
-  _cleanup();
+  cleanup();
   return 0;
 }
