@@ -48,6 +48,7 @@ static Symbol make_var(DataType type, bool is_mutable) {
   s.kind = SYM_VARIABLE;
   s.info.var.type = type;
   s.info.var.is_mutable = is_mutable;
+  s.info.var.unique_name = NULL;
   return s;
 }
 

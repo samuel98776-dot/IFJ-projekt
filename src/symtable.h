@@ -22,7 +22,9 @@ typedef enum { SYM_VARIABLE, SYM_FUNCTION } SymbolKind;
  */
 typedef struct {
   DataType type;
-  bool is_mutable; // true for var, false for val
+  bool is_mutable;   // true for var, false for val
+  char *unique_name; // unique name of the variable for code generator
+                     // point into AST, the symbol table does not free it 
 } VarInfo;
 
 /**
