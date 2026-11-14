@@ -12,16 +12,25 @@
 #include <stdlib.h>
 #include <string.h>
 
+/** Scanner we read tokens from. */
 static scanner_t *scan = NULL;
+
+/** Current token (LL(1) needs only one). */
 static token_t token;
 
-// sets current string free and moves onto next one
+/**
+ * @brief Frees the current token and loads the next one
+ */
 static void advance(void) {
   token_free(&token);
   token = get_next_token(scan);
 }
 
-// checks if token is of the right type
+/**
+ * @brief Checks the token type and moves on, otherwise error 2
+ * @param type     wanted token type
+ * @param constant text for the error message
+ */
 static void expected_type(TokenType type, const char *constant) {
   if (token.type != type) {
     error_exit(ERR_SYNTAX, (int)token.line, "Ocakavane bolo %s", constant);
@@ -48,15 +57,17 @@ static void statement_list(Node *block_);
 static Node *simple_statement(void);
 static void simple_line(Node *block_);
 static Node *rest_after_identifier(const char *name, size_t line);
-static Node *expression_or_call(void);
-static void arguments(Node *call);
-static Node *argument(void);
 static DataType optional_type(void);
 static Node *expression(void);
 static Node *expression_rest(token_t *first);
 
 // FUNCTIONS
 
+/**
+ * @brief Checks the prologue 'import ifj26.*'
+ *
+ * <prolog> -> TOK_IMPORT TOK_IDENTIFIER TOK_DOT TOK_MULTIPLY TOK_EOL
+ */
 static void prolog(void) {
 
   expected_type(TOK_IMPORT, "import");
@@ -73,6 +84,13 @@ static void prolog(void) {
   expected_type(TOK_EOL, "'koniec riadku za prologom'");
 }
 
+/**
+ * @brief Reads all functions and adds them to the program
+ *
+ * <zoznam-funkcii> -> <def-funkcie> <zoznam-funkcii>
+ * <zoznam-funkcii> -> eps
+ * @param program program node
+ */
 static void function_list(Node *program) {
 
   while (token.type == TOK_MAIN_ANNOTATION || token.type == TOK_DEF) {
@@ -80,6 +98,14 @@ static void function_list(Node *program) {
   }
 }
 
+/**
+ * @brief Reads one function definition
+ *
+ * <def-funkcie> -> <anotacia> TOK_DEF TOK_IDENTIFIER TOK_L_PTHESIS
+ *                  <parametre> TOK_R_PTHESIS <navratovy-typ>
+ *                  TOK_ASSIGN <telo-funkcie>
+ * @return node of the function
+ */
 static Node *function_definition(void) {
 
   size_t line = token.line;
@@ -105,6 +131,12 @@ static Node *function_definition(void) {
   return node;
 }
 
+/**
+ * @brief Skips an end of line if there is one
+ *
+ * <volitelny-eol> -> TOK_EOL
+ * <volitelny-eol> -> eps
+ */
 static void optional_eol(void) {
 
   if (token.type == TOK_EOL) {
@@ -113,6 +145,19 @@ static void optional_eol(void) {
   return;
 }
 
+/**
+ * @brief Reads the parameters of a function
+ *
+ * <parametre>         -> <parameter> <dalsie-parametre>
+ * <parametre>         -> eps
+ * <parameter>         -> TOK_IDENTIFIER TOK_COLON <typ>
+ * <dalsie-parametre>  -> TOK_COMMA <koniec-parametrov>
+ * <dalsie-parametre>  -> eps
+ * <koniec-parametrov> -> <parameter> <dalsie-parametre>
+ * <koniec-parametrov> -> eps
+ * @param params output: array of parameters
+ * @param count  output: number of parameters
+ */
 static void parameters(Param **params, size_t *count) {
 
   Param *arr = NULL;
@@ -151,17 +196,30 @@ static void parameters(Param **params, size_t *count) {
   *count = n;
 }
 
+/**
+ * @brief Reads the body of a function
+ *
+ * <telo-funkcie> -> TOK_EOL <blok>
+ * <telo-funkcie> -> <vyraz> TOK_EOL
+ * @return block, or expression for a one-line body
+ */
 static Node *fnc_body(void) {
 
   if (token.type == TOK_EOL) {
     advance();
     return block();
   }
-  Node *body = expression_or_call();
+  Node *body = expression();
   expected_type(TOK_EOL, "Koniec riadku za telom funkcie");
   return body;
 }
 
+/**
+ * @brief Reads an indented block
+ *
+ * <blok> -> TOK_INDENT <zoznam-prikazov> TOK_DEDENT
+ * @return block node with its statements
+ */
 static Node *block(void) {
   size_t line = token.line;
   expected_type(TOK_INDENT, "odsadenie bloku");
@@ -172,6 +230,14 @@ static Node *block(void) {
   return block_;
 }
 
+/**
+ * @brief Reads statements until the block ends
+ *
+ * <zoznam-prikazov> -> <prikaz> <dalsie-prikazy>
+ * <dalsie-prikazy>  -> <prikaz> <dalsie-prikazy>
+ * <dalsie-prikazy>  -> eps
+ * @param block_ block we add the statements to
+ */
 static void statement_list(Node *block_) {
 
   do {
@@ -179,6 +245,14 @@ static void statement_list(Node *block_) {
   } while (token.type != TOK_DEDENT);
 }
 
+/**
+ * @brief Reads one statement (if, while or a simple line)
+ *
+ * <prikaz> -> <jednoduchy-riadok>
+ * <prikaz> -> <if>
+ * <prikaz> -> <while>
+ * @param block_ block we add the statement to
+ */
 static void statement(Node *block_) {
   if (token.type == TOK_IF) {
     node_list_append(&block_->data.block.statements, if_construct());
@@ -189,6 +263,14 @@ static void statement(Node *block_) {
   }
 }
 
+/**
+ * @brief Reads one line of simple statements separated by ';'
+ *
+ * <jednoduchy-riadok> -> <jednoduchy-prikaz> <dalsie-na-riadku> TOK_EOL
+ * <dalsie-na-riadku>  -> TOK_SEMICOLON <jednoduchy-prikaz> <dalsie-na-riadku>
+ * <dalsie-na-riadku>  -> eps
+ * @param block_ block we add the statements to
+ */
 static void simple_line(Node *block_) {
 
   node_list_append(&block_->data.block.statements, simple_statement());
@@ -199,6 +281,20 @@ static void simple_line(Node *block_) {
   expected_type(TOK_EOL, "koniec riadku");
 }
 
+/**
+ * @brief Reads one simple statement
+ *
+ * <jednoduchy-prikaz> -> TOK_VAL TOK_IDENTIFIER <volitelny-typ>
+ *                        TOK_ASSIGN <vyraz>
+ * <jednoduchy-prikaz> -> TOK_VAR TOK_IDENTIFIER <volitelny-typ>
+ *                        TOK_ASSIGN <vyraz>
+ * <jednoduchy-prikaz> -> TOK_RETURN <volitelna-hodnota>
+ * <jednoduchy-prikaz> -> TOK_IDENTIFIER <zvysok-po-id>
+ * <jednoduchy-prikaz> -> <vyraz-bez-id>
+ * <volitelna-hodnota> -> <vyraz>
+ * <volitelna-hodnota> -> eps
+ * @return node of the statement
+ */
 static Node *simple_statement(void) {
 
   size_t line = token.line;
@@ -215,7 +311,7 @@ static Node *simple_statement(void) {
     advance();
     DataType declared = optional_type();
     expected_type(TOK_ASSIGN, "'='");
-    Node *init = expression_or_call();
+    Node *init = expression();
     Node *node = ast_new_var_def(name, is_mutable, declared, init);
     free(name);
     node->line = line;
@@ -225,7 +321,7 @@ static Node *simple_statement(void) {
     advance();
     Node *value = NULL;
     if (token.type != TOK_EOL && token.type != TOK_SEMICOLON) {
-      value = expression_or_call();
+      value = expression();
     }
     Node *node = ast_new_return(value);
     node->line = line;
@@ -244,103 +340,43 @@ static Node *simple_statement(void) {
   }
 }
 
+/**
+ * @brief Finishes a statement that starts with an identifier
+ *
+ * <zvysok-po-id> -> TOK_ASSIGN <vyraz>
+ * <zvysok-po-id> -> <zvysok-vyrazu>
+ * @param name identifier we already read
+ * @param line line of the statement
+ * @return statement node
+ */
 static Node *rest_after_identifier(const char *name, size_t line) {
 
   if (token.type == TOK_ASSIGN) {
     advance();
-    Node *value = expression_or_call();
+    Node *value = expression();
     Node *node = ast_new_assign(name, value);
     node->line = line;
     return node;
-
-  } else if (token.type == TOK_L_PTHESIS) {
-    advance();
-    Node *call = ast_new_call(name);
-    call->line = line;
-    arguments(call);
-    expected_type(TOK_R_PTHESIS, "')'");
-    Node *node = ast_new_expr_stmt(call);
-    node->line = line;
-    return node;
   } else {
-    token_t first = {.type = TOK_IDENTIFIER, .line = line, .value.string = error_strdup(name)};
+    token_t first = {.type = TOK_IDENTIFIER,
+                     .line = line,
+                     .value.string = error_strdup(name)};
     Node *node = ast_new_expr_stmt(expression_rest(&first));
     node->line = line;
     return node;
   }
 }
 
-static Node *expression_or_call(void) {
-  if (token.type == TOK_IDENTIFIER) {
-    size_t line = token.line;
-    char *name = error_strdup(token.value.string);
-    advance();
-    if (token.type == TOK_L_PTHESIS) {
-      advance();
-      Node *call = ast_new_call(name);
-      call->line = line;
-      free(name);
-      arguments(call);
-      expected_type(TOK_R_PTHESIS, "')'");
-      return call;
-    }
-    token_t first = {.type = TOK_IDENTIFIER, .line = line, .value.string = name};
-    return expression_rest(&first);
-  }
-  return expression();
-}
-
-static void arguments(Node *call) {
-  if (token.type == TOK_R_PTHESIS) {
-    return;
-  } else {
-    while (token.type != TOK_R_PTHESIS) {
-      node_list_append(&call->data.call.args, argument());
-      if (token.type != TOK_COMMA) {
-        break;
-      } else {
-        advance();
-        if (token.type == TOK_R_PTHESIS) {
-          break;
-        }
-      }
-    }
-  }
-}
-
-static Node *argument(void) {
-
-  size_t line = token.line;
-  Node *node;
-
-  if (token.type == TOK_IDENTIFIER) {
-    node = ast_new_var(token.value.string);
-    advance();
-  } else if (token.type == TOK_WHOLE_NUM) {
-    Literal lit = {.type = TYPE_INT, .value.int_val = token.value.whole_num};
-    node = ast_new_literal(lit);
-    advance();
-  } else if (token.type == TOK_DECIMAL_NUM) {
-    Literal lit = {.type = TYPE_DOUBLE,
-                   .value.double_val = token.value.decimal_num};
-    node = ast_new_literal(lit);
-    advance();
-  } else if (token.type == TOK_STRING_LIT) {
-    Literal lit = {.type = TYPE_STRING, .value.string_val = token.value.string};
-    node = ast_new_literal(lit);
-    advance();
-  } else if (token.type == TOK_L_PTHESIS) {
-    advance();
-    expected_type(TOK_R_PTHESIS, "')'");
-    Literal lit = {.type = TYPE_UNIT};
-    node = ast_new_literal(lit);
-  } else {
-    error_exit(ERR_SYNTAX, (int)token.line, "ocakaval sa argument");
-  }
-  node->line = line;
-  return node;
-}
-
+/**
+ * @brief Reads an if statement, else is optional (BOOLTHEN)
+ *
+ * <if>        -> TOK_IF <vyraz> TOK_THEN TOK_EOL <blok> <else-cast>
+ * <else-cast> -> TOK_ELSE <za-else>
+ * <else-cast> -> eps
+ * <za-else>   -> <if>
+ * <za-else>   -> TOK_EOL <blok>
+ * @return node of the if
+ */
 static Node *if_construct(void) {
   size_t line = token.line;
   expected_type(TOK_IF, "'if'");
@@ -350,25 +386,29 @@ static Node *if_construct(void) {
   Node *then_block = block();
   Node *else_branch = NULL;
 
-  
-  if(token.type == TOK_ELSE){
+  if (token.type == TOK_ELSE) {
     advance();
-    if (token.type == TOK_IF){
+    if (token.type == TOK_IF) {
       Node *nested = if_construct();
       else_branch = ast_new_block();
       else_branch->line = nested->line;
       node_list_append(&else_branch->data.block.statements, nested);
-    }else{
-    expected_type(TOK_EOL, "koniec riadku za else");
-    else_branch = block();
+    } else {
+      expected_type(TOK_EOL, "koniec riadku za else");
+      else_branch = block();
     }
   }
   Node *node = ast_new_if(cond, then_block, else_branch);
   node->line = line;
   return node;
-  
 }
 
+/**
+ * @brief Reads a while loop
+ *
+ * <while> -> TOK_WHILE <vyraz> TOK_DO TOK_EOL <blok>
+ * @return node of the loop
+ */
 static Node *while_construct(void) {
   size_t line = token.line;
   expected_type(TOK_WHILE, "'while'");
@@ -381,15 +421,28 @@ static Node *while_construct(void) {
   return node;
 }
 
-static Node *expression(void) {
-  return parse_expression(scan, &token, NULL);   
-}
+/**
+ * @brief Reads an expression using expression.c
+ * @return expression node
+ */
+static Node *expression(void) { return parse_expression(scan, &token, NULL); }
 
+/**
+ * @brief Reads an expression whose first identifier we already read
+ * @param first identifier token, expression.c frees it
+ * @return expression node
+ */
 static Node *expression_rest(token_t *first) {
   return parse_expression(scan, &token, first);
-
 }
 
+/**
+ * @brief Reads the whole program and builds the AST
+ *
+ * <program> -> <prolog> <zoznam-funkcii> TOK_EOF
+ * @param scanner scanner to read from
+ * @param root    output: root of the tree
+ */
 void parse_program(scanner_t *scanner, Node **root) {
 
   scan = scanner;
@@ -403,6 +456,12 @@ void parse_program(scanner_t *scanner, Node **root) {
   expected_type(TOK_EOF, "koniec suboru");
 }
 
+/**
+ * @brief Reads a data type
+ *
+ * <typ> -> TOK_INT | TOK_DOUBLE | TOK_STRING | TOK_UNIT | TOK_BOOLEAN
+ * @return the type
+ */
 static DataType type(void) {
   if (token.type == TOK_INT) {
     advance();
@@ -416,7 +475,7 @@ static DataType type(void) {
   } else if (token.type == TOK_UNIT) {
     advance();
     return TYPE_UNIT;
-  }else if (token.type == TOK_BOOLEAN){
+  } else if (token.type == TOK_BOOLEAN) {
     advance();
     return TYPE_BOOL;
   } else {
@@ -424,6 +483,13 @@ static DataType type(void) {
   }
 }
 
+/**
+ * @brief Reads the return type of a function if it is there
+ *
+ * <navratovy-typ> -> TOK_COLON <typ>
+ * <navratovy-typ> -> eps
+ * @return the type, or TYPE_UNKNOWN if it is missing
+ */
 static DataType return_type(void) {
   if (token.type == TOK_COLON) {
     advance();
@@ -433,6 +499,13 @@ static DataType return_type(void) {
   }
 }
 
+/**
+ * @brief Reads the type of a variable if it is there
+ *
+ * <volitelny-typ> -> TOK_COLON <typ>
+ * <volitelny-typ> -> eps
+ * @return the type, or TYPE_UNKNOWN if it is missing
+ */
 static DataType optional_type(void) {
   if (token.type == TOK_COLON) {
     advance();
@@ -442,6 +515,13 @@ static DataType optional_type(void) {
   }
 }
 
+/**
+ * @brief Reads the @main annotation if it is there
+ *
+ * <anotacia> -> TOK_MAIN_ANNOTATION <volitelny-eol>
+ * <anotacia> -> eps
+ * @return true if the function has @main
+ */
 static bool annotation(void) {
   if (token.type == TOK_MAIN_ANNOTATION) {
     advance();
