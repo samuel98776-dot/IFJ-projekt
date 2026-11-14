@@ -8,10 +8,11 @@
 #include "semantic.h"
 #include "error.h"
 #include "hashtable.h"
-#include "symtable.h"
 #include "scanner.h"
+#include "symtable.h"
 
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -23,20 +24,21 @@ typedef enum {
 } FuncState;
 
 /** @brief Record of a function in the function table */
-typedef struct FuncSymbol{
+typedef struct FuncSymbol {
   Param *params;        /**< parameters of the function */
   size_t param_count;   /**< number of parameters */
   DataType return_type; /**< return type, TYPE_UNKNOWN until inferred */
   Node *def;            /**< definition in the AST, NULL for built-ins */
   FuncState state;      /**< state of checking the body */
-  struct FuncSymbol *caller; /**< function that started checking this one, or NULL */
+  struct FuncSymbol
+      *caller; /**< function that started checking this one, or NULL */
 } FuncSymbol;
 
 static void check_function(FuncSymbol *fs);
 static DataType check_block(Node *block);
 static DataType check_statement(Node *stmt);
 static DataType check_expression(Node *expr);
-
+static void convert_if_needed(Node **slot, DataType target);
 /* Parameters of the built-in functions. */
 
 static Param p_any[] = {{"value", TYPE_ANY}};
@@ -59,6 +61,9 @@ static Symtable *scopes = NULL;
 /** Function whose body is being checked right now. */
 static FuncSymbol *current_func = NULL;
 
+/** Counter for unique variable names (x$0, x$1, ...). */
+static unsigned var_counter = 0;
+
 static FuncSymbol builtins[] = {
     {p_any, 1, TYPE_UNIT, NULL, FUNC_DONE, NULL},      // print
     {NULL, 0, TYPE_STRING, NULL, FUNC_DONE, NULL},     // readLine
@@ -70,12 +75,12 @@ static FuncSymbol builtins[] = {
     {p_substr, 3, TYPE_STRING, NULL, FUNC_DONE, NULL}, // subStr
     {p_ord, 2, TYPE_INT, NULL, FUNC_DONE, NULL},       // ord
     {p_int, 1, TYPE_STRING, NULL, FUNC_DONE, NULL},    // chr
-    {NULL, 0, TYPE_BOOL, NULL, FUNC_DONE, NULL}, // readBoolean
+    {NULL, 0, TYPE_BOOL, NULL, FUNC_DONE, NULL},       // readBoolean
 };
 
 static const char *builtins_names[] = {
-    "print", "readLine",  "readInt", "readDouble", "toStr",
-    "toInt", "strLength", "subStr",  "ord", "chr", "boolean"};
+    "print",     "readLine", "readInt", "readDouble", "toStr",      "toInt",
+    "strLength", "subStr",   "ord",     "chr",        "readBoolean"};
 
 /** @brief Puts the built-in functions into the function table */
 
@@ -179,7 +184,6 @@ static Node *check_main(Node *root) {
   return main_function;
 }
 
-
 void semantic_analyze(Node *root) {
   functions = hashtable_create();
   if (functions == NULL) {
@@ -193,8 +197,8 @@ void semantic_analyze(Node *root) {
     check_function(&user_funcs[i]);
   }
   if (main_def->data.func_def.return_type != TYPE_UNIT) {
-  error_exit(ERR_SEM_TYPE, (int)main_def->line,
-             "funkcia @main musi vracat Unit");
+    error_exit(ERR_SEM_TYPE, (int)main_def->line,
+               "funkcia @main musi vracat Unit");
   }
   semantic_free();
 }
@@ -203,7 +207,8 @@ void semantic_analyze(Node *root) {
  * @brief Checks if a value of one type can be stored where another is expected
  * @param target expected type
  * @param value  type of the value
- * @return true if the types are the same or the value is Int and Double is expected
+ * @return true if the types are the same or the value is Int and Double is
+ * expected
  */
 
 static bool type_compatible(DataType target, DataType value) {
@@ -211,6 +216,19 @@ static bool type_compatible(DataType target, DataType value) {
     return true;
   }
   return false;
+}
+
+/**
+ * @brief Creates a unique name for a variable, e.g. x$3
+ * @param name original name
+ * @return new string, the caller frees it
+ */
+
+static char *make_unique_name(const char *name) {
+  char *unique = error_malloc(strlen(name) + 12);
+  sprintf(unique, "%s$%u", name, var_counter);
+  var_counter++;
+  return unique;
 }
 
 /**
@@ -225,7 +243,7 @@ static void check_function(FuncSymbol *fs) {
   if (fs->state == FUNC_DONE) {
     return;
   }
-  
+
   FuncSymbol *saved_func = current_func;
   fs->caller = current_func;
   Symtable *saved_scopes = scopes;
@@ -233,18 +251,23 @@ static void check_function(FuncSymbol *fs) {
   fs->state = FUNC_IN_PROGRESS;
   current_func = fs;
   symtable_scope_push(scopes);
-  
+
   for (size_t index = 0; index < fs->param_count; index++) {
+    char *original = fs->params[index].name;
+    char *unique = make_unique_name(original);
     Symbol sym;
     sym.kind = SYM_VARIABLE;
     sym.info.var.type = fs->params[index].type;
     sym.info.var.is_mutable = false;
-    symtable_insert(scopes, fs->params[index].name, sym);
+    sym.info.var.unique_name = unique;
+    symtable_insert(scopes, original, sym);
+    fs->params[index].name = unique;
+    free(original);
   }
-  
+
   Node *body = fs->def->data.func_def.body;
   DataType result;
-  
+
   if (body->kind == NODE_BLOCK) {
     result = check_block(body);
   } else {
@@ -255,7 +278,7 @@ static void check_function(FuncSymbol *fs) {
 
     // Unit: vysledok sa zahodi; ANY: kazdy return uz bol skontrolovany
 
-      } else if (fs->return_type == TYPE_UNKNOWN) {
+  } else if (fs->return_type == TYPE_UNKNOWN) {
     if (result == TYPE_UNKNOWN) {
       error_exit(ERR_SEM_TYPE, (int)fs->def->line,
                  "navratovy typ funkcie '%s' sa neda odvodit",
@@ -267,7 +290,16 @@ static void check_function(FuncSymbol *fs) {
     error_exit(ERR_SEM_TYPE, (int)fs->def->line,
                "funkcia '%s' vracia hodnotu ineho typu",
                fs->def->data.func_def.name);
-  }  
+  }
+  if (fs->return_type == TYPE_DOUBLE && result == TYPE_INT) {
+    if (body->kind == NODE_BLOCK) {
+      NodeList *statements = &body->data.block.statements;
+      Node *last = statements->items[statements->count - 1];
+      convert_if_needed(&last->data.expr_stmt.expr, TYPE_DOUBLE);
+    } else {
+      convert_if_needed(&fs->def->data.func_def.body, TYPE_DOUBLE);
+    }
+  }
   fs->state = FUNC_DONE;
   symtable_destroy(scopes);
   scopes = saved_scopes;
@@ -282,7 +314,7 @@ static void check_function(FuncSymbol *fs) {
  */
 
 static DataType check_block(Node *block) {
-  
+
   symtable_scope_push(scopes);
   DataType result = TYPE_UNIT;
 
@@ -294,13 +326,27 @@ static DataType check_block(Node *block) {
 }
 
 /**
+ * @brief Wraps an Int expression into an Int to Double conversion if a Double
+ *        is expected
+ * @param slot   pointer to the place where the expression is stored
+ * @param target type that is expected there
+ */
+static void convert_if_needed(Node **slot, DataType target) {
+  if (target == TYPE_DOUBLE && (*slot)->type == TYPE_INT) {
+    Node *conv = ast_new_unop(OP_INT2FLOAT, *slot);
+    conv->type = TYPE_DOUBLE;
+    conv->line = (*slot)->line;
+    *slot = conv;
+  }
+}
+/**
  * @brief Checks one statement of a block
  * @param statement statement node
  * @return result of the statement, see check_block
  */
 
 static DataType check_statement(Node *statement) {
-  
+
   DataType result = TYPE_UNIT;
 
   switch (statement->kind) {
@@ -321,20 +367,26 @@ static DataType check_statement(Node *statement) {
                  "premenna '%s' ma iny typ ako jej hodnota",
                  statement->data.var_def.name);
     }
+    convert_if_needed(&statement->data.var_def.init,
+                      statement->data.var_def.declared_type);
     if (symtable_lookup_current(scopes, statement->data.var_def.name) != NULL) {
       error_exit(ERR_SEM_REDEFINITION, (int)statement->line,
                  "premenna '%s' uz je v tomto bloku definovana",
                  statement->data.var_def.name);
     }
+    char *original = statement->data.var_def.name;
+    char *unique = make_unique_name(original);
     Symbol sym;
     sym.kind = SYM_VARIABLE;
     sym.info.var.type = statement->data.var_def.declared_type;
     sym.info.var.is_mutable = statement->data.var_def.is_mutable;
-    symtable_insert(scopes, statement->data.var_def.name, sym);
+    sym.info.var.unique_name = unique;
+    symtable_insert(scopes, original, sym);
+    statement->data.var_def.name = unique;
+    free(original);
     break;
-  
-  
-  }case NODE_ASSIGN: {
+  }
+  case NODE_ASSIGN: {
     Symbol *sym = symtable_lookup(scopes, statement->data.assign.name);
     if (sym == NULL) {
       error_exit(ERR_SEM_UNDEFINED, (int)statement->line,
@@ -352,10 +404,12 @@ static DataType check_statement(Node *statement) {
                  "do premennej '%s' priraduje sa hodnota ineho typu",
                  statement->data.assign.name);
     }
+    convert_if_needed(&statement->data.assign.value, sym->info.var.type);
+    free(statement->data.assign.name);
+    statement->data.assign.name = error_strdup(sym->info.var.unique_name);
     break;
-  
-  
-  }  case NODE_IF: {
+  }
+  case NODE_IF: {
     if (check_expression(statement->data.if_stmt.cond) != TYPE_BOOL) {
       error_exit(ERR_SEM_TYPE, (int)statement->line,
                  "podmienka v if musi byt typu Boolean");
@@ -373,18 +427,16 @@ static DataType check_statement(Node *statement) {
       result = TYPE_UNKNOWN;
     }
     break;
-
-
-  }case NODE_WHILE: {
+  }
+  case NODE_WHILE: {
     if (check_expression(statement->data.while_stmt.cond) != TYPE_BOOL) {
       error_exit(ERR_SEM_TYPE, (int)statement->line,
                  "podmienka vo while musi byt typu Boolean");
     }
     check_block(statement->data.while_stmt.body);
     break;
-  
-  
-  }case NODE_RET: {
+  }
+  case NODE_RET: {
     DataType ret = current_func->return_type;
     if (ret == TYPE_UNKNOWN) {
       error_exit(ERR_SEM_TYPE, (int)statement->line,
@@ -402,12 +454,14 @@ static DataType check_statement(Node *statement) {
         error_exit(ERR_SEM_TYPE, (int)statement->line,
                    "funkcia vracia hodnotu ineho typu");
       }
+      if (ret != TYPE_UNIT) {
+        convert_if_needed(&statement->data.ret.value, ret);
+      }
     }
     result = TYPE_ANY;
     break;
-  
-  
-  }case NODE_EXPR_STMT: {
+  }
+  case NODE_EXPR_STMT: {
     result = check_expression(statement->data.expr_stmt.expr);
 
     break;
@@ -446,6 +500,9 @@ static DataType check_expression(Node *expr) {
                  "premenna '%s' nie je definovana", expr->data.var.name);
     }
     type = sym->info.var.type;
+    free(expr->data.var.name);
+    expr->data.var.name = error_strdup(sym->info.var.unique_name);
+
     break;
   }
 
@@ -462,6 +519,8 @@ static DataType check_expression(Node *expr) {
         type = TYPE_INT;
       } else if (is_numeric(left) && is_numeric(right)) {
         type = TYPE_DOUBLE;
+        convert_if_needed(&expr->data.binop.left, TYPE_DOUBLE);
+        convert_if_needed(&expr->data.binop.right, TYPE_DOUBLE);
       } else if (expr->data.binop.op == OP_PLUS && left == TYPE_STRING &&
                  right == TYPE_STRING) {
         type = TYPE_STRING;
@@ -487,6 +546,10 @@ static DataType check_expression(Node *expr) {
     case OP_NOT_EQUAL:
       if (left == right || (is_numeric(left) && is_numeric(right))) {
         type = TYPE_BOOL;
+        if (is_numeric(left) && is_numeric(right) && left != right) {
+          convert_if_needed(&expr->data.binop.left, TYPE_DOUBLE);
+          convert_if_needed(&expr->data.binop.right, TYPE_DOUBLE);
+        }
       } else {
         error_exit(ERR_SEM_TYPE, (int)expr->line,
                    "porovnavat sa daju len hodnoty rovnakeho typu");
@@ -551,6 +614,7 @@ static DataType check_expression(Node *expr) {
                    "%zu. argument funkcie '%s' ma zly typ", i + 1,
                    expr->data.call.name);
       }
+      convert_if_needed(&expr->data.call.args.items[i], param_type);
     }
     if (fs->state == FUNC_IN_PROGRESS) {
       if (fs->return_type == TYPE_UNKNOWN) {
@@ -568,8 +632,8 @@ static DataType check_expression(Node *expr) {
     }
     if (fs->def != NULL && fs->state == FUNC_UNCHECKED) {
       check_function(fs);
-      }
-    
+    }
+
     type = fs->return_type;
     break;
   }
