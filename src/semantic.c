@@ -9,6 +9,7 @@
 #include "error.h"
 #include "hashtable.h"
 #include "symtable.h"
+#include "scanner.h"
 
 #include <stdbool.h>
 #include <stdlib.h>
@@ -22,21 +23,19 @@ typedef enum {
 } FuncState;
 
 /** @brief Record of a function in the function table */
-typedef struct {
+typedef struct FuncSymbol{
   Param *params;        /**< parameters of the function */
   size_t param_count;   /**< number of parameters */
   DataType return_type; /**< return type, TYPE_UNKNOWN until inferred */
   Node *def;            /**< definition in the AST, NULL for built-ins */
   FuncState state;      /**< state of checking the body */
+  struct FuncSymbol *caller; /**< function that started checking this one, or NULL */
 } FuncSymbol;
 
 static void check_function(FuncSymbol *fs);
-static void check_block(Node *block);
-static void check_statement(Node *stmt);
-static DataType check_expression(Node *expr) {
-  (void)expr;
-  return TYPE_UNKNOWN;
-}
+static DataType check_block(Node *block);
+static DataType check_statement(Node *stmt);
+static DataType check_expression(Node *expr);
 
 /* Parameters of the built-in functions. */
 
@@ -61,21 +60,22 @@ static Symtable *scopes = NULL;
 static FuncSymbol *current_func = NULL;
 
 static FuncSymbol builtins[] = {
-    {p_any, 1, TYPE_UNIT, NULL, FUNC_DONE},      // print
-    {NULL, 0, TYPE_STRING, NULL, FUNC_DONE},     // readLine
-    {NULL, 0, TYPE_INT, NULL, FUNC_DONE},        // readInt
-    {NULL, 0, TYPE_DOUBLE, NULL, FUNC_DONE},     // readDouble
-    {p_any, 1, TYPE_STRING, NULL, FUNC_DONE},    // toStr
-    {p_double, 1, TYPE_INT, NULL, FUNC_DONE},    // toInt
-    {p_string, 1, TYPE_INT, NULL, FUNC_DONE},    // strLength
-    {p_substr, 3, TYPE_STRING, NULL, FUNC_DONE}, // subStr
-    {p_ord, 2, TYPE_INT, NULL, FUNC_DONE},       // ord
-    {p_int, 1, TYPE_STRING, NULL, FUNC_DONE},    // chr
+    {p_any, 1, TYPE_UNIT, NULL, FUNC_DONE, NULL},      // print
+    {NULL, 0, TYPE_STRING, NULL, FUNC_DONE, NULL},     // readLine
+    {NULL, 0, TYPE_INT, NULL, FUNC_DONE, NULL},        // readInt
+    {NULL, 0, TYPE_DOUBLE, NULL, FUNC_DONE, NULL},     // readDouble
+    {p_any, 1, TYPE_STRING, NULL, FUNC_DONE, NULL},    // toStr
+    {p_double, 1, TYPE_INT, NULL, FUNC_DONE, NULL},    // toInt
+    {p_string, 1, TYPE_INT, NULL, FUNC_DONE, NULL},    // strLength
+    {p_substr, 3, TYPE_STRING, NULL, FUNC_DONE, NULL}, // subStr
+    {p_ord, 2, TYPE_INT, NULL, FUNC_DONE, NULL},       // ord
+    {p_int, 1, TYPE_STRING, NULL, FUNC_DONE, NULL},    // chr
+    {NULL, 0, TYPE_BOOL, NULL, FUNC_DONE, NULL}, // readBoolean
 };
 
 static const char *builtins_names[] = {
     "print", "readLine",  "readInt", "readDouble", "toStr",
-    "toInt", "strLength", "subStr",  "ord",        "chr"};
+    "toInt", "strLength", "subStr",  "ord", "chr", "boolean"};
 
 /** @brief Puts the built-in functions into the function table */
 
@@ -114,12 +114,15 @@ static void register_functions(Node *root) {
   user_funcs = error_malloc(count * sizeof(FuncSymbol));
 
   for (size_t index = 0; index < count; index++) {
+
     Node *f = root->data.program.functions.items[index];
     user_funcs[index].params = f->data.func_def.params;
     user_funcs[index].param_count = f->data.func_def.param_count;
     user_funcs[index].return_type = f->data.func_def.return_type;
     user_funcs[index].def = f;
     user_funcs[index].state = FUNC_UNCHECKED;
+    user_funcs[index].caller = NULL;
+
     HT_Insert_Return_Values result =
         hashtable_insert(functions, f->data.func_def.name, &user_funcs[index]);
     if (result == HT_KEY_ALREADY_EXISTS) {
@@ -146,9 +149,10 @@ static void register_functions(Node *root) {
 /**
  * @brief Checks the @main function: exactly one, no parameters, returns Unit
  * @param root root of the program tree
+ * @return definition node of the @main function
  */
 
-static void check_main(Node *root) {
+static Node *check_main(Node *root) {
   size_t count = root->data.program.functions.count;
   int main_count = 0;
   Node *main_function = NULL;
@@ -170,9 +174,11 @@ static void check_main(Node *root) {
   } else if (main_function->data.func_def.return_type != TYPE_UNIT &&
              main_function->data.func_def.return_type != TYPE_UNKNOWN) {
     error_exit(ERR_SEM_TYPE, (int)main_function->line,
-               "funkcia @main musi vracat UNIT");
+               "funkcia @main musi vracat Unit");
   }
+  return main_function;
 }
+
 
 void semantic_analyze(Node *root) {
   functions = hashtable_create();
@@ -182,13 +188,23 @@ void semantic_analyze(Node *root) {
   }
   add_builtins();
   register_functions(root);
-  check_main(root);
-  scopes = symtable_create();
+  Node *main_def = check_main(root);
   for (size_t i = 0; i < root->data.program.functions.count; i++) {
     check_function(&user_funcs[i]);
   }
+  if (main_def->data.func_def.return_type != TYPE_UNIT) {
+  error_exit(ERR_SEM_TYPE, (int)main_def->line,
+             "funkcia @main musi vracat Unit");
+  }
   semantic_free();
 }
+
+/**
+ * @brief Checks if a value of one type can be stored where another is expected
+ * @param target expected type
+ * @param value  type of the value
+ * @return true if the types are the same or the value is Int and Double is expected
+ */
 
 static bool type_compatible(DataType target, DataType value) {
   if (target == value || (target == TYPE_DOUBLE && value == TYPE_INT)) {
@@ -205,14 +221,19 @@ static bool type_compatible(DataType target, DataType value) {
  *
  * @param fs function to check
  */
-
 static void check_function(FuncSymbol *fs) {
   if (fs->state == FUNC_DONE) {
     return;
   }
+  
+  FuncSymbol *saved_func = current_func;
+  fs->caller = current_func;
+  Symtable *saved_scopes = scopes;
+  scopes = symtable_create();
   fs->state = FUNC_IN_PROGRESS;
   current_func = fs;
   symtable_scope_push(scopes);
+  
   for (size_t index = 0; index < fs->param_count; index++) {
     Symbol sym;
     sym.kind = SYM_VARIABLE;
@@ -220,35 +241,68 @@ static void check_function(FuncSymbol *fs) {
     sym.info.var.is_mutable = false;
     symtable_insert(scopes, fs->params[index].name, sym);
   }
+  
   Node *body = fs->def->data.func_def.body;
+  DataType result;
+  
   if (body->kind == NODE_BLOCK) {
-    check_block(body);
+    result = check_block(body);
   } else {
-    check_expression(body);
+    result = check_expression(body);
   }
   symtable_scope_pop(scopes);
+  if (fs->return_type == TYPE_UNIT || result == TYPE_ANY) {
+
+    // Unit: vysledok sa zahodi; ANY: kazdy return uz bol skontrolovany
+
+      } else if (fs->return_type == TYPE_UNKNOWN) {
+    if (result == TYPE_UNKNOWN) {
+      error_exit(ERR_SEM_TYPE, (int)fs->def->line,
+                 "navratovy typ funkcie '%s' sa neda odvodit",
+                 fs->def->data.func_def.name);
+    }
+    fs->return_type = result;
+    fs->def->data.func_def.return_type = result;
+  } else if (!type_compatible(fs->return_type, result)) {
+    error_exit(ERR_SEM_TYPE, (int)fs->def->line,
+               "funkcia '%s' vracia hodnotu ineho typu",
+               fs->def->data.func_def.name);
+  }  
   fs->state = FUNC_DONE;
+  symtable_destroy(scopes);
+  scopes = saved_scopes;
+  current_func = saved_func;
 }
 
 /**
  * @brief Checks all statements of a block in its own scope
  * @param block block node
+ * @return result of the last statement: its type, TYPE_UNIT,
+ *         TYPE_ANY if it always returns, or TYPE_UNKNOWN for a bad if
  */
 
-static void check_block(Node *block) {
+static DataType check_block(Node *block) {
+  
   symtable_scope_push(scopes);
+  DataType result = TYPE_UNIT;
+
   for (size_t index = 0; index < block->data.block.statements.count; index++) {
-    check_statement(block->data.block.statements.items[index]);
+    result = check_statement(block->data.block.statements.items[index]);
   }
   symtable_scope_pop(scopes);
+  return result;
 }
 
 /**
  * @brief Checks one statement of a block
  * @param statement statement node
+ * @return result of the statement, see check_block
  */
 
-static void check_statement(Node *statement) {
+static DataType check_statement(Node *statement) {
+  
+  DataType result = TYPE_UNIT;
+
   switch (statement->kind) {
 
   case NODE_VAR_DEF: {
@@ -278,8 +332,9 @@ static void check_statement(Node *statement) {
     sym.info.var.is_mutable = statement->data.var_def.is_mutable;
     symtable_insert(scopes, statement->data.var_def.name, sym);
     break;
-  }
-  case NODE_ASSIGN: {
+  
+  
+  }case NODE_ASSIGN: {
     Symbol *sym = symtable_lookup(scopes, statement->data.assign.name);
     if (sym == NULL) {
       error_exit(ERR_SEM_UNDEFINED, (int)statement->line,
@@ -298,27 +353,38 @@ static void check_statement(Node *statement) {
                  statement->data.assign.name);
     }
     break;
-  }
-  case NODE_IF: {
+  
+  
+  }  case NODE_IF: {
     if (check_expression(statement->data.if_stmt.cond) != TYPE_BOOL) {
       error_exit(ERR_SEM_TYPE, (int)statement->line,
                  "podmienka v if musi byt typu Boolean");
     }
-    check_block(statement->data.if_stmt.then_branch);
+    DataType then_result = check_block(statement->data.if_stmt.then_branch);
+    DataType else_result = TYPE_UNIT;
     if (statement->data.if_stmt.else_branch != NULL) {
-      check_block(statement->data.if_stmt.else_branch);
+      else_result = check_block(statement->data.if_stmt.else_branch);
+    }
+    if (then_result == TYPE_ANY && else_result == TYPE_ANY) {
+      result = TYPE_ANY;
+    } else if (then_result == TYPE_UNIT && else_result == TYPE_UNIT) {
+      result = TYPE_UNIT;
+    } else {
+      result = TYPE_UNKNOWN;
     }
     break;
-  }
-  case NODE_WHILE: {
+
+
+  }case NODE_WHILE: {
     if (check_expression(statement->data.while_stmt.cond) != TYPE_BOOL) {
       error_exit(ERR_SEM_TYPE, (int)statement->line,
                  "podmienka vo while musi byt typu Boolean");
     }
     check_block(statement->data.while_stmt.body);
     break;
-  }
-  case NODE_RET: {
+  
+  
+  }case NODE_RET: {
     DataType ret = current_func->return_type;
     if (ret == TYPE_UNKNOWN) {
       error_exit(ERR_SEM_TYPE, (int)statement->line,
@@ -337,10 +403,12 @@ static void check_statement(Node *statement) {
                    "funkcia vracia hodnotu ineho typu");
       }
     }
+    result = TYPE_ANY;
     break;
-  }
-  case NODE_EXPR_STMT: {
-    check_expression(statement->data.expr_stmt.expr);
+  
+  
+  }case NODE_EXPR_STMT: {
+    result = check_expression(statement->data.expr_stmt.expr);
 
     break;
   }
@@ -348,4 +416,167 @@ static void check_statement(Node *statement) {
   default:
     error_exit(ERR_INTERNAL, (int)statement->line, "neznamy prikaz");
   }
+  return result;
+}
+
+/** @brief Checks if a type is Int or Double */
+
+static bool is_numeric(DataType t) { return t == TYPE_INT || t == TYPE_DOUBLE; }
+
+/**
+ * @brief Checks an expression and finds its type
+ *
+ * The type is also written into the node, the code generator uses it.
+ *
+ * @param expr expression node
+ * @return type of the expression
+ */
+
+static DataType check_expression(Node *expr) {
+  DataType type = TYPE_UNKNOWN;
+  switch (expr->kind) {
+  case NODE_LITERAL: {
+    type = expr->data.literal.lit.type;
+    break;
+  }
+  case NODE_VAR: {
+    Symbol *sym = symtable_lookup(scopes, expr->data.var.name);
+    if (sym == NULL) {
+      error_exit(ERR_SEM_UNDEFINED, (int)expr->line,
+                 "premenna '%s' nie je definovana", expr->data.var.name);
+    }
+    type = sym->info.var.type;
+    break;
+  }
+
+  case NODE_BINOP: {
+    DataType left = check_expression(expr->data.binop.left);
+    DataType right = check_expression(expr->data.binop.right);
+
+    switch (expr->data.binop.op) {
+    case OP_PLUS:
+    case OP_MINUS:
+    case OP_MUL:
+    case OP_DIV:
+      if (left == TYPE_INT && right == TYPE_INT) {
+        type = TYPE_INT;
+      } else if (is_numeric(left) && is_numeric(right)) {
+        type = TYPE_DOUBLE;
+      } else if (expr->data.binop.op == OP_PLUS && left == TYPE_STRING &&
+                 right == TYPE_STRING) {
+        type = TYPE_STRING;
+      } else {
+        error_exit(ERR_SEM_TYPE, (int)expr->line,
+                   "nekompatibilne typy operandov");
+      }
+
+      break;
+    case OP_LESS:
+    case OP_LESS_EQ:
+    case OP_GREATER:
+    case OP_GREATER_EQ:
+      if ((is_numeric(right) && is_numeric(left)) ||
+          (left == TYPE_STRING && right == TYPE_STRING)) {
+        type = TYPE_BOOL;
+      } else {
+        error_exit(ERR_SEM_TYPE, (int)expr->line,
+                   "porovnat sa daju len cisla a retazce");
+      }
+      break;
+    case OP_EQUAL:
+    case OP_NOT_EQUAL:
+      if (left == right || (is_numeric(left) && is_numeric(right))) {
+        type = TYPE_BOOL;
+      } else {
+        error_exit(ERR_SEM_TYPE, (int)expr->line,
+                   "porovnavat sa daju len hodnoty rovnakeho typu");
+      }
+      break;
+    case OP_AND:
+    case OP_OR:
+      if (left == TYPE_BOOL && right == TYPE_BOOL) {
+        type = TYPE_BOOL;
+      } else {
+        error_exit(ERR_SEM_TYPE, (int)expr->line,
+                   "and/or funguje len s hodnotami typu Boolean");
+      }
+      break;
+    default:
+      break;
+    }
+    break;
+  }
+  case NODE_UNOP: {
+    DataType operand = check_expression(expr->data.unop.operand);
+
+    switch (expr->data.unop.op) {
+    case OP_NEG:
+      if (is_numeric(operand)) {
+        type = operand;
+      } else {
+        error_exit(ERR_SEM_TYPE, (int)expr->line,
+                   "unarne minus funguje len s cislami");
+      }
+      break;
+    case OP_NOT:
+      if (operand == TYPE_BOOL) {
+        type = TYPE_BOOL;
+      } else {
+        error_exit(ERR_SEM_TYPE, (int)expr->line,
+                   "not funguje len s hodnotou typu Boolean");
+      }
+      break;
+    default:
+      break;
+    }
+    break;
+  }
+  case NODE_CALL: {
+    FuncSymbol *fs = hashtable_search(functions, expr->data.call.name);
+    if (fs == NULL) {
+      error_exit(ERR_SEM_UNDEFINED, (int)expr->line,
+                 "funkcia '%s' nie je definovana", expr->data.call.name);
+    }
+    size_t arg_count = expr->data.call.args.count;
+    if (arg_count != fs->param_count) {
+      error_exit(ERR_SEM_ARGUMENTS, (int)expr->line,
+                 "funkcia '%s' ocakava %zu argumentov, dostala %zu",
+                 expr->data.call.name, fs->param_count, arg_count);
+    }
+    for (size_t i = 0; i < arg_count; i++) {
+      DataType arg_type = check_expression(expr->data.call.args.items[i]);
+      DataType param_type = fs->params[i].type;
+      if (param_type != TYPE_ANY && !type_compatible(param_type, arg_type)) {
+        error_exit(ERR_SEM_ARGUMENTS, (int)expr->line,
+                   "%zu. argument funkcie '%s' ma zly typ", i + 1,
+                   expr->data.call.name);
+      }
+    }
+    if (fs->state == FUNC_IN_PROGRESS) {
+      if (fs->return_type == TYPE_UNKNOWN) {
+        error_exit(ERR_SEM_TYPE, (int)expr->line,
+                   "rekurzivna funkcia '%s' musi mat uvedeny navratovy typ",
+                   expr->data.call.name);
+      }
+      for (FuncSymbol *p = current_func; p != fs; p = p->caller) {
+        if (p->return_type == TYPE_UNKNOWN) {
+          error_exit(ERR_SEM_TYPE, (int)expr->line,
+                     "rekurzivna funkcia '%s' musi mat uvedeny navratovy typ",
+                     p->def->data.func_def.name);
+        }
+      }
+    }
+    if (fs->def != NULL && fs->state == FUNC_UNCHECKED) {
+      check_function(fs);
+      }
+    
+    type = fs->return_type;
+    break;
+  }
+
+  default:
+    break;
+  }
+  expr->type = type;
+  return type;
 }
