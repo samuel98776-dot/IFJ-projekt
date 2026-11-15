@@ -1,3 +1,8 @@
 *.o
 *.d
 ifj26
+test_expression
+test_expression_errors
+test_symtable
+test_codegen
+ic26int-linux-x86_64
