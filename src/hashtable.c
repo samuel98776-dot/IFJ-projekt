@@ -6,6 +6,7 @@
 //	Samuel Cagalinec (xcagals00)
 
 #include "hashtable.h"
+#include "error.h"
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
@@ -57,28 +58,27 @@ static size_t slot_finder(const Htable *t, const char *key){
 }
 
 Htable* hashtable_create(void){
-    Htable *t = malloc(sizeof(struct Hashtable));
-    if(t == NULL)
-        return NULL;
+    Htable *t = error_malloc(sizeof(struct Hashtable));
 
-    t->slots = calloc(Default_Capacity, sizeof(struct HT_Slot));
-    if(t->slots == NULL){
-        free(t);
-        return NULL;
-    }
+    t->slots = error_malloc(Default_Capacity * sizeof(struct HT_Slot));
+    memset(t->slots, 0, Default_Capacity * sizeof(struct HT_Slot));
+   
     t->capacity = Default_Capacity;
     t->num_of_taken = 0;
 
     return t;
 }
 
-void hashtable_destroy(Htable *t){
-    if(t == NULL)
+void hashtable_destroy(Htable *t, void (*free_value)(void *)){
+    if (t == NULL)
         return;
 
-    for(size_t i = 0; i<t->capacity; i++)
+    for (size_t i = 0; i < t->capacity; i++) {
+        if (free_value != NULL && t->slots[i].value != NULL)
+            free_value(t->slots[i].value);
         free(t->slots[i].key);
-    
+    }
+
     free(t->slots);
     free(t);
 }
@@ -101,15 +101,14 @@ void * hashtable_search(const Htable *t, const char *key){
     
 }
 
-static bool rehash(Htable *t){
+static void rehash(Htable *t){
     size_t rehash_capacity = t->capacity *2;
     Slot *rehash_slot;
     size_t i = 0;
     size_t new_index;
 
-    rehash_slot = calloc(rehash_capacity, sizeof(struct HT_Slot));
-    if(rehash_slot == NULL)
-        return false;
+    rehash_slot = error_malloc(rehash_capacity * sizeof(struct HT_Slot));
+    memset(rehash_slot, 0, rehash_capacity * sizeof(struct HT_Slot));
     
     while(i<t->capacity){
         if(t->slots[i].state == HT_TAKEN){
@@ -127,7 +126,6 @@ static bool rehash(Htable *t){
     t->slots = rehash_slot;
     t->capacity = rehash_capacity;
 
-    return true;
 }
 
 HT_Insert_Return_Values hashtable_insert(Htable *t, const char *key, void *value){
@@ -139,10 +137,7 @@ HT_Insert_Return_Values hashtable_insert(Htable *t, const char *key, void *value
         return HT_KEY_ALREADY_EXISTS;
 
     if(t->slots[sf].state == HT_EMPTY){
-        char *ckey = malloc(strlen(key)+1);
-        if(ckey == NULL)
-            return HT_ALLOCATION_FAILURE;
-        strcpy(ckey,key);
+        char *ckey = error_strdup(key);
         t->slots[sf].key = ckey;
         t->slots[sf].value = value;
         t->slots[sf].state = HT_TAKEN;
