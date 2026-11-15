@@ -18,42 +18,6 @@ struct Symtable {
   size_t capacity; // number of allocated places in scopes
 };
 
-/**
- * @brief Frees one symbol, used as the free_value callback of the hash table
- * @param value Pointer to the symbol, NULL is allowed
- */
-static void symbol_free(void *value) {
-  Symbol *symbol = (Symbol *)value;
-  if (symbol == NULL) {
-    return;
-  }
-
-  if (symbol->kind == SYM_FUNCTION) {
-    free(symbol->info.func.param_types);
-  }
-  free(symbol);
-}
-
-/**
- * @brief Inserts a symbol into the given scope, common part of both inserts
- * @param table Hash table of the scope
- * @param name Name of the symbol
- * @param sym Symbol to insert
- * @return Pointer to the stored symbol, or NULL if the name already exists
- */
-static Symbol *table_insert(Htable *table, const char *name, Symbol sym) {
-  // the table stores a pointer, so the symbol is copied to the heap
-  Symbol *new_sym = error_malloc(sizeof *new_sym);
-  *new_sym = sym;
-
-  // insert fails only if the name already exists
-  if (hashtable_insert(table, name, new_sym) != HT_INSERTED) {
-    free(new_sym);
-    return NULL;
-  }
-  return new_sym;
-}
-
 Symtable *symtable_create(void) {
   Symtable *st = error_malloc(sizeof *st);
   st->scopes = error_malloc(SCOPES_INITIAL_CAPACITY * sizeof *st->scopes);
@@ -92,7 +56,7 @@ void symtable_scope_pop(Symtable *st) {
   }
 
   st->count--;
-  hashtable_destroy(st->scopes[st->count], symbol_free);
+  hashtable_destroy(st->scopes[st->count], free);
   st->scopes[st->count] = NULL;
 }
 
@@ -102,7 +66,7 @@ void symtable_destroy(Symtable *st) {
   }
 
   for (size_t i = 0; i < st->count; i++) {
-    hashtable_destroy(st->scopes[i], symbol_free);
+    hashtable_destroy(st->scopes[i], free);
   }
 
   free(st->scopes);
@@ -110,11 +74,16 @@ void symtable_destroy(Symtable *st) {
 }
 
 Symbol *symtable_insert(Symtable *st, const char *name, Symbol sym) {
-  return table_insert(st->scopes[st->count - 1], name, sym);
-}
+  // the table stored a pointer, so the symbol is copied to the heap
+  Symbol *new_sym = error_malloc(sizeof *new_sym);
+  *new_sym = sym;
 
-Symbol *symtable_insert_global(Symtable *st, const char *name, Symbol sym) {
-  return table_insert(st->scopes[0], name, sym);
+  // insert fails only if the name already exists
+  if(hashtable_insert(st->scopes[st->count - 1], name, new_sym) != HT_INSERTED) {
+    free(new_sym);
+    return NULL;
+  }
+  return new_sym;
 }
 
 Symbol *symtable_lookup(Symtable *st, const char *name) {

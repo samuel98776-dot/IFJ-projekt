@@ -257,10 +257,9 @@ static void check_function(FuncSymbol *fs) {
     char *original = fs->params[index].name;
     char *unique = make_unique_name(original);
     Symbol sym;
-    sym.kind = SYM_VARIABLE;
-    sym.info.var.type = fs->params[index].type;
-    sym.info.var.is_mutable = false;
-    sym.info.var.unique_name = unique;
+    sym.type = fs->params[index].type;
+    sym.is_mutable = false;
+    sym.unique_name = unique;
     symtable_insert(scopes, original, sym);
     fs->params[index].name = unique;
     free(original);
@@ -392,10 +391,9 @@ static DataType check_statement(Node *statement) {
     char *original = statement->data.var_def.name;
     char *unique = make_unique_name(original);
     Symbol sym;
-    sym.kind = SYM_VARIABLE;
-    sym.info.var.type = statement->data.var_def.declared_type;
-    sym.info.var.is_mutable = statement->data.var_def.is_mutable;
-    sym.info.var.unique_name = unique;
+    sym.type = statement->data.var_def.declared_type;
+    sym.is_mutable = statement->data.var_def.is_mutable;
+    sym.unique_name = unique;
     symtable_insert(scopes, original, sym);
     statement->data.var_def.name = unique;
     free(original);
@@ -408,20 +406,20 @@ static DataType check_statement(Node *statement) {
                  "premenna '%s' nie je definovana",
                  statement->data.assign.name);
     }
-    if (!sym->info.var.is_mutable) {
+    if (!sym->is_mutable) {
       error_exit(ERR_SEM_IMMUTABLE, (int)statement->line,
                  "do premennej '%s' (val) sa neda priradovat",
                  statement->data.assign.name);
     }
     DataType type = check_expression(statement->data.assign.value);
-    if (!type_compatible(sym->info.var.type, type)) {
+    if (!type_compatible(sym->type, type)) {
       error_exit(ERR_SEM_TYPE, (int)statement->line,
                  "do premennej '%s' priraduje sa hodnota ineho typu",
                  statement->data.assign.name);
     }
-    convert_if_needed(&statement->data.assign.value, sym->info.var.type);
+    convert_if_needed(&statement->data.assign.value, sym->type);
     free(statement->data.assign.name);
-    statement->data.assign.name = error_strdup(sym->info.var.unique_name);
+    statement->data.assign.name = error_strdup(sym->unique_name);
     break;
   }
   case NODE_IF: {
@@ -514,9 +512,9 @@ static DataType check_expression(Node *expr) {
       error_exit(ERR_SEM_UNDEFINED, (int)expr->line,
                  "premenna '%s' nie je definovana", expr->data.var.name);
     }
-    type = sym->info.var.type;
+    type = sym->type;
     free(expr->data.var.name);
-    expr->data.var.name = error_strdup(sym->info.var.unique_name);
+    expr->data.var.name = error_strdup(sym->unique_name);
 
     break;
   }
