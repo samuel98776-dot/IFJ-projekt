@@ -302,25 +302,26 @@ static void collect_vars(Node *node) {
  */
 static void gen_function_body(Node *body) {
   if (body->kind != NODE_BLOCK) {
+    // the body is a single expression, its value is the result
     generate_code(body);
-    return;
-  }
-  NodeList *st = &body->data.block.statements;
-  if (st->count == 0) {
-    printf("PUSHS nil@nil\n");
-    return;
-  }
-
-  for (size_t i = 0; i + 1 < st->count; i++) {
-    generate_code(st->items[i]);
-  }
-  Node *last = st->items[st->count - 1];
-  if (last->kind == NODE_EXPR_STMT) {
-    generate_code(last->data.expr_stmt.expr);
   } else {
-    generate_code(last);
-    printf("PUSHS nil@nil\n");
+    NodeList *st = &body->data.block.statements;
+    if (st->count == 0) {
+      printf("PUSHS nil@nil\n");
+    } else {
+      for (size_t i = 0; i + 1 < st->count; i++) {
+        generate_code(st->items[i]);
+      }
+      Node *last = st->items[st->count - 1];
+      if (last->kind == NODE_EXPR_STMT) {
+        generate_code(last->data.expr_stmt.expr);
+      } else {
+        generate_code(last);
+        printf("PUSHS nil@nil\n");
+      }
+    }
   }
+  // a function of type Unit always returns nil, also for a single expression
   if (current_ret_type == TYPE_UNIT) {
     printf("POPS GF@__tmp\n");
     printf("PUSHS nil@nil\n");
@@ -397,10 +398,10 @@ void generate_code(Node *node) {
 
     else if (strcmp(node->data.call.name, "readInt") == 0) {
       // READ returns nil on a bad input or EOF, readInt returns 0 then
-      int label_ok = codegen_next_label_id(); 
+      int label_ok = codegen_next_label_id();
       emit_builtin_read("GF@__result", "int");
       printf("JUMPIFNEQ $L%d GF@__result nil@nil\n", label_ok);
-      printf("MOVE GF@_result int@0\n");
+      printf("MOVE GF@__result int@0\n");
       emit_label(label_ok);
       printf("PUSHS GF@__result\n");
       break;
@@ -408,21 +409,22 @@ void generate_code(Node *node) {
 
     else if (strcmp(node->data.call.name, "readDouble") == 0) {
       // READ returns nil on a bad input or EOF, readDouble returns 0.0 then
-      int label_ok = codegen_next_label_id(); 
+      int label_ok = codegen_next_label_id();
       emit_builtin_read("GF@__result", "float");
       printf("JUMPIFNEQ $L%d GF@__result nil@nil\n", label_ok);
-      printf("MOVE GF@_result float@0x0p+0\n");
+      printf("MOVE GF@__result float@0x0p+0\n");
       emit_label(label_ok);
       printf("PUSHS GF@__result\n");
       break;
     }
 
     else if (strcmp(node->data.call.name, "readLine") == 0) {
-      // READ returns nil on a bad input or EOF, readLine returns an empty string then
-      int label_ok = codegen_next_label_id(); 
+      // READ returns nil on a bad input or EOF, readLine returns an empty
+      // string then
+      int label_ok = codegen_next_label_id();
       emit_builtin_read("GF@__result", "string");
       printf("JUMPIFNEQ $L%d GF@__result nil@nil\n", label_ok);
-      printf("MOVE GF@_result string@0\n");
+      printf("MOVE GF@__result string@\n");
       emit_label(label_ok);
       printf("PUSHS GF@__result\n");
       break;
@@ -525,42 +527,42 @@ void generate_code(Node *node) {
       break;
     }
 
-    else if(strcmp(node->data.call.name, "toStr") == 0){
+    else if (strcmp(node->data.call.name, "toStr") == 0) {
       Node *arg = node->data.call.args.items[0];
       generate_code(arg);
 
       // the conversion depends on the type of the argument
 
-      switch(arg->type) {
-        case TYPE_INT:
-          printf("INT2STRS\n");
-          break;
-        case TYPE_DOUBLE:
-          // FLOAT2STR uses the format %.2f, as toStr requires
-          printf("FLOAT2STRS\n");
-          break;
-        case TYPE_STRING:
-          // already a string
-          break;
-        case TYPE_BOOL: {
-          // IFJcode26 has no bool to string conversion, choose the text by a jump
-          int label_true = codegen_next_label_id();
-          int label_end = codegen_next_label_id();
-          printf("POPS GF@__arg\n");
-          emit_jump_if_eq(label_true, "GF@__arg", "bool@true");
-          printf("PUSHS string@false\n");
-          emit_jump(label_end);
-          emit_label(label_true);
-          printf("PUSHS string@true\n");
-          emit_label(label_end);
-          break;
-        }
-        case TYPE_UNIT:
-          // Unit is printed as "()"
-          printf("POPS GF@__tmp\n");
-          printf("PUSHS string@()\n");
-          break;
-        default:
+      switch (arg->type) {
+      case TYPE_INT:
+        printf("INT2STRS\n");
+        break;
+      case TYPE_DOUBLE:
+        // FLOAT2STR uses the format %.2f, as toStr requires
+        printf("FLOAT2STRS\n");
+        break;
+      case TYPE_STRING:
+        // already a string
+        break;
+      case TYPE_BOOL: {
+        // IFJcode26 has no bool to string conversion, choose the text by a jump
+        int label_true = codegen_next_label_id();
+        int label_end = codegen_next_label_id();
+        printf("POPS GF@__arg\n");
+        emit_jump_if_eq(label_true, "GF@__arg", "bool@true");
+        printf("PUSHS string@false\n");
+        emit_jump(label_end);
+        emit_label(label_true);
+        printf("PUSHS string@true\n");
+        emit_label(label_end);
+        break;
+      }
+      case TYPE_UNIT:
+        // Unit is printed as "()"
+        printf("POPS GF@__tmp\n");
+        printf("PUSHS string@()\n");
+        break;
+      default:
         break;
       }
       break;
@@ -714,15 +716,14 @@ void generate_code(Node *node) {
 
     switch (node->data.binop.op) {
     case OP_PLUS:
-    // String + String: CONCAT has no stack version, so the operands are
-    // popped into helper variables first
-      if(node->type == TYPE_STRING) {
+      // String + String: CONCAT has no stack version, so the operands are
+      // popped into helper variables first
+      if (node->type == TYPE_STRING) {
         printf("POPS GF@__arg2\n");
         printf("POPS GF@__arg1\n");
         printf("CONCAT GF@__result GF@__arg1 GF@__arg2\n");
         printf("PUSHS GF@__result\n");
-      }
-      else {
+      } else {
         emit_adds();
       }
       break;
@@ -775,10 +776,9 @@ void generate_code(Node *node) {
       break;
     case OP_NEG:
       // -x is computed as 0 - x, zero has type of x
-      if(node->type == TYPE_DOUBLE){
+      if (node->type == TYPE_DOUBLE) {
         printf("PUSHS float@0x0p+0\n");
-      }
-      else {
+      } else {
         printf("PUSHS int@0\n");
       }
       generate_code(node->data.unop.operand);
@@ -787,9 +787,9 @@ void generate_code(Node *node) {
     // implicit Int to Double conversion, added by the semantic analysis
     // where Double is expected (e.g. 1 + 1.5)
     case OP_INT2FLOAT:
-    generate_code(node->data.unop.operand);
-    emit_int2floats();
-    break;
+      generate_code(node->data.unop.operand);
+      emit_int2floats();
+      break;
     default:
       break;
     }
