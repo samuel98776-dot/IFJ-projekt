@@ -6,7 +6,6 @@
 //   Jakub Jastrabík (xjastrj00)
 //   Matej Nunhardt  (xnunham00)
 
-
 #ifndef CODEGEN_H
 #define CODEGEN_H
 
@@ -14,16 +13,16 @@
 
 /** // TODO dokoncit komentar ->
  * @brief Generates IFJcode26 code of the whole program
- * 
+ *
  * Expressions are evaluated on the data stack of the interpeeter
- * Arguments of a function call are passed on the data stack and the function 
+ * Arguments of a function call are passed on the data stack and the function
  * leaves its return value there.
- * 
+ *
  * @param node Root of the AST (NODE_PROGRAM) after the semantic analysis
- * Types of the nodes must be filled in 
+ * Types of the nodes must be filled in
  * @note The code is written to the standard output
  */
 
- void generate_code(Node *node);
+void generate_code(Node *node);
 
- #endif // CODEGEN_H
+#endif // CODEGEN_H
