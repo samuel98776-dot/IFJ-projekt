@@ -537,6 +537,10 @@ static DataType check_expression(Node *expr) {
       if ((is_numeric(right) && is_numeric(left)) ||
           (left == TYPE_STRING && right == TYPE_STRING)) {
         type = TYPE_BOOL;
+        if (is_numeric(left) && is_numeric(right) && left != right) {
+          convert_if_needed(&expr->data.binop.left, TYPE_DOUBLE);
+          convert_if_needed(&expr->data.binop.right, TYPE_DOUBLE);
+        }
       } else {
         error_exit(ERR_SEM_TYPE, (int)expr->line,
                    "porovnat sa daju len cisla a retazce");
