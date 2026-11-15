@@ -36,6 +36,7 @@ typedef struct FuncSymbol {
 
 static void check_function(FuncSymbol *fs);
 static DataType check_block(Node *block);
+static DataType check_statements(Node *block);
 static DataType check_statement(Node *stmt);
 static DataType check_expression(Node *expr);
 static void convert_if_needed(Node **slot, DataType target);
@@ -269,7 +270,9 @@ static void check_function(FuncSymbol *fs) {
   DataType result;
 
   if (body->kind == NODE_BLOCK) {
-    result = check_block(body);
+    // parameters and the top level of the body share one scope
+    // so 'val x' in the body redefines parameter 'x' 
+    result = check_statements(body);
   } else {
     result = check_expression(body);
   }
@@ -307,6 +310,23 @@ static void check_function(FuncSymbol *fs) {
 }
 
 /**
+ * @brief Checks all statements of a block in the current scope
+ * 
+ * Does not open a new scope, used for the top level of a function body,
+ * which shares the scope with the parameters
+ * 
+ * @param block block node
+ * @return result of the last statement, see check_block 
+ */
+static DataType check_statements(Node *block) {
+  DataType result = TYPE_UNIT;
+  for (size_t index = 0; index < block->data.block.statements.count; index++) {
+    result = check_statement(block->data.block.statements.items[index]);
+  }
+  return result;
+}
+
+/**
  * @brief Checks all statements of a block in its own scope
  * @param block block node
  * @return result of the last statement: its type, TYPE_UNIT,
@@ -314,13 +334,8 @@ static void check_function(FuncSymbol *fs) {
  */
 
 static DataType check_block(Node *block) {
-
   symtable_scope_push(scopes);
-  DataType result = TYPE_UNIT;
-
-  for (size_t index = 0; index < block->data.block.statements.count; index++) {
-    result = check_statement(block->data.block.statements.items[index]);
-  }
+  DataType result = check_statements(block);
   symtable_scope_pop(scopes);
   return result;
 }
