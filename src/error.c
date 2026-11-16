@@ -26,14 +26,14 @@ _Noreturn void error_exit(error_code_t code, int line, const char *fmt, ...) {
   if (line > 0) {
     fprintf(stderr, " on line %d", (int)line);
   }
-
-  fputs(": ", stderr);
-  va_list args;
-  va_start(args, fmt);
-  vfprintf(stderr, fmt, args);
-  va_end(args);
-  fputs("\n", stderr);
-
+  if(fmt != NULL){
+    fputs(": ", stderr);
+    va_list args;
+    va_start(args, fmt);
+    vfprintf(stderr, fmt, args);
+    va_end(args);
+    fputs("\n", stderr);
+  }
   if (cleanup_fn != NULL) {
     void (*fn)(void) = cleanup_fn;
     cleanup_fn = NULL;
