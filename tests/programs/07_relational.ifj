@@ -1,0 +1,44 @@
+import ifj26.*
+
+@main def run(): Unit =
+  if 1 < 2 then
+    print("a")
+  else
+    print("X")
+  if 2 <= 2 then
+    print("b")
+  else
+    print("X")
+  if 3 > 2 then
+    print("c")
+  else
+    print("X")
+  if 2 >= 3 then
+    print("X")
+  else
+    print("-")
+  if 5 == 5 then
+    print("d")
+  else
+    print("X")
+  if 5 != 5 then
+    print("X")
+  else
+    print("-")
+  if 1 == 1.0 then
+    print("e")
+  else
+    print("X")
+  if 1 < 1.5 then
+    print("f")
+  else
+    print("X")
+  if "abc" < "abd" then
+    print("g")
+  else
+    print("X")
+  if "b" == "b" then
+    print("h")
+  else
+    print("X")
+  print("\n")

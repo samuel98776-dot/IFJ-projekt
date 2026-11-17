@@ -1,0 +1,16 @@
+import ifj26.*
+
+def inc(x: Int) = x + 1
+
+def add3(a: Int, b: Int, c: Int): Int = a + b + c
+
+@main def run(): Unit =
+  val r = 2 * inc(inc(1)) + strLength(subStr("abcd", 1, 3))
+  print(r)
+  print("\n")
+  print(toStr(r + strLength("ab")))
+  print("\n")
+  print(add3(inc(0), inc(1), inc(2)))
+  print("\n")
+  print(inc(inc(inc(0))) * inc(1))
+  print("\n")

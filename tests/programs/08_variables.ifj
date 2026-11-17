@@ -1,0 +1,16 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var x = 1
+  x = x + 1
+  val y: Int = x * 10
+  var s: String = "a"
+  s = s + "b"
+  var d: Double = 1
+  d = 2
+  print(y)
+  print("\n")
+  print(s)
+  print("\n")
+  print(toStr(d))
+  print("\n")

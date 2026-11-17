@@ -1,0 +1,11 @@
+import ifj26.*
+
+@main def run(): Unit =
+  print(42)
+  print("\n")
+  print("hello")
+  print("\n")
+  print(())
+  print("\n")
+  print(0)
+  print("\n")

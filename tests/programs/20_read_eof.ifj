@@ -1,0 +1,12 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val a = readInt()
+  val b = readDouble()
+  val c = readLine()
+  print(a)
+  print("\n")
+  print(toStr(b))
+  print("\n")
+  print(strLength(c))
+  print("\n")

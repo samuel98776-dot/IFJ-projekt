@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main def run(): Unit =
+  print("a\tb")
+  print("\n")
+  print("quote \" backslash \\ hash #")
+  print("\n")
+  print(strLength("a\nb"))
+  print("\n")

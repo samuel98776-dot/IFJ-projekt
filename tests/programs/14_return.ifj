@@ -1,0 +1,24 @@
+import ifj26.*
+
+def firstPositive(a: Int, b: Int): Int =
+  if a > 0 then
+    return a
+  else
+    ()
+  b
+
+def check(x: Int): Unit =
+  if x > 0 then
+    return
+  else
+    ()
+  print("not positive")
+
+@main def run(): Unit =
+  print(firstPositive(3, 9))
+  print("\n")
+  print(firstPositive(-1, 9))
+  print("\n")
+  check(5)
+  check(-5)
+  print("\n")
