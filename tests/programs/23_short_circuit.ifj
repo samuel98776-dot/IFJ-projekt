@@ -1,0 +1,16 @@
+import ifj26.*
+
+def side(): Boolean =
+  print("called")
+  true
+
+@main def run(): Unit =
+  val a = false && side()
+  val b = true || side()
+  val c = true && side()
+  print(a)
+  print("\n")
+  print(b)
+  print("\n")
+  print(c)
+  print("\n")

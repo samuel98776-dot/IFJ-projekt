@@ -1,0 +1,35 @@
+import ifj26.*
+
+def fact(n: Int): Int =
+  if n <= 1 then
+    return 1
+  else
+    return n * fact(n - 1)
+
+def fib(n: Int): Int =
+  if n < 2 then
+    return n
+  else
+    return fib(n - 1) + fib(n - 2)
+
+def isEven(n: Int): Boolean =
+  if n == 0 then
+    return true
+  else
+    return isOdd(n - 1)
+
+def isOdd(n: Int): Boolean =
+  if n == 0 then
+    return false
+  else
+    return isEven(n - 1)
+
+@main def run(): Unit =
+  print(fact(5))
+  print("\n")
+  print(fib(10))
+  print("\n")
+  print(isEven(10))
+  print("\n")
+  print(isOdd(10))
+  print("\n")

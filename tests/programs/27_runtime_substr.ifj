@@ -1,0 +1,5 @@
+import ifj26.*
+
+@main def run(): Unit =
+  print("before")
+  print(subStr("abc", 2, 1))

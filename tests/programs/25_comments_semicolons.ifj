@@ -1,0 +1,13 @@
+// comment before the prologue
+/* block comment
+   over more lines */
+import ifj26.*
+
+/* nested /* block */ comment */
+@main
+def run(): Unit =
+  val a = 1; val b = 2
+
+  // empty lines and comments inside a block
+  print(a /* inline */ + b) // 3
+  print("\n"); print("done"); print("\n")
