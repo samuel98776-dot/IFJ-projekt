@@ -9,10 +9,12 @@
 //
 
 #include "ast.h"
+#include "codegen.h"
 #include "error.h"
 #include "parser.h"
 #include "scanner.h"
 #include "semantic.h"
+
 
 #include <stdio.h>
 
@@ -33,6 +35,8 @@ int main(void) {
   error_register_cleanup(cleanup);
   parse_program(scanner, &root);
   semantic_analyze(root);
+  generate_code(root);
+  error_register_cleanup(NULL);
   cleanup();
-  return 0;
+  return ERR_NONE;
 }
