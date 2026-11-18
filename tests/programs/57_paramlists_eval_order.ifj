@@ -1,0 +1,13 @@
+import ifj26.*
+
+def p(x: Int): Int =
+  print(x)
+  x
+
+def add(a: Int)(b: Int)(c: Int) = a + b + c
+
+@main def run(): Unit =
+  val r = add(p(1))(p(2))(p(3))
+  print("=")
+  print(r)
+  print("\n")

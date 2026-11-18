@@ -1,0 +1,9 @@
+import ifj26.*
+
+def scale(x: Double)(k: Double): Double = x * k
+
+@main def run(): Unit =
+  print(toStr(scale(1.5)(2)))
+  print("\n")
+  print(toStr(scale(2)(0.25)))
+  print("\n")

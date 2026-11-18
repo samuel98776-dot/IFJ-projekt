@@ -1,0 +1,18 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val d = 3.0
+  print(2.7.floor.toString)
+  print("\n")
+  print((-2.5).floor.toString)
+  print("\n")
+  print((-2.0).floor.toString)
+  print("\n")
+  print(2.7.floor.toInt)
+  print("\n")
+  print((-0.5).floor.toInt)
+  print("\n")
+  print(d.floor.toString)
+  print("\n")
+  print(toStr(-2.5.floor))
+  print("\n")

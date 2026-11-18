@@ -1,0 +1,27 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val name = "IFJ"
+  val n = 26
+  print(s"$name${n + 1} costs $$0")
+  print("\n")
+  print(s"plain")
+  print("\n")
+  print(s"")
+  print("\n")
+  print(s"${n}")
+  print("\n")
+  print(s"$n$n")
+  print("\n")
+  print(s"x=${n * 2}, y=${toStr(1.5)}")
+  print("\n")
+  print(s"${1.2345}")
+  print("\n")
+  print(s"${true}|${()}")
+  print("\n")
+  print(s"$name.length")
+  print("\n")
+  print(s"say \"hi\"")
+  print("\n")
+  print(s"${name.length}")
+  print("\n")

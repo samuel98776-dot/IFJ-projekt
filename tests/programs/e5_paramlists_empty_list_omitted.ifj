@@ -1,0 +1,6 @@
+import ifj26.*
+
+def offset()(v: Int) = v + 1
+
+@main def run(): Unit =
+  print(offset(5))

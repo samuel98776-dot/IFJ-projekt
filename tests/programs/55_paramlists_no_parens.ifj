@@ -1,0 +1,25 @@
+import ifj26.*
+
+def answer: Int = 42
+
+def hello: String =
+  print("h")
+  "x"
+
+def greet: Unit =
+  print("hi")
+
+@main def run(): Unit =
+  // the body is evaluated again for every use
+  val a = hello
+  val b = hello
+  print(a + b)
+  print("\n")
+  // used in an expression and as an argument
+  print(answer + 1)
+  print("\n")
+  print(toStr(answer))
+  print("\n")
+  // used as a statement
+  greet
+  print("\n")

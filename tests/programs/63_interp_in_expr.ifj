@@ -1,0 +1,17 @@
+import ifj26.*
+
+def greet(who: String) = s"hi $who"
+
+@main def run(): Unit =
+  val n = 3
+  print(greet("bob"))
+  print("\n")
+  print(s"a" + s"b$n")
+  print("\n")
+  print(s"n=$n".length)
+  print("\n")
+  print(strLength(s"${n}${n}"))
+  print("\n")
+  if s"$n" == "3" then
+    print("eq")
+  print("\n")
