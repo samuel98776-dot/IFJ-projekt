@@ -568,6 +568,21 @@ void generate_code(Node *node) {
       break;
     }
 
+    else if (strcmp(node->data.call.name, "$floor") == 0) {
+      int label_ok = codegen_next_label_id();
+      generate_code(node->data.call.args.items[0]);
+      printf("POPS GF@__arg\n");
+      printf("FLOAT2INT GF@__tmp GF@__arg\n");
+      printf("INT2FLOAT GF@__result GF@__tmp\n");
+      // truncated value above the original means it was negative: subtract 1
+      printf("GT GF@__cond GF@__result GF@__arg\n");
+      emit_jump_if_eq(label_ok, "GF@__cond", "bool@false");
+      printf("SUB GF@__result GF@__result float@0x1p+0\n");
+      emit_label(label_ok);
+      printf("PUSHS GF@__result\n");
+      break;
+    }
+
     // user function: arguments go on the data stack from left to right
     for (size_t i = 0; i < node->data.call.args.count; i++) {
       generate_code(node->data.call.args.items[i]);
