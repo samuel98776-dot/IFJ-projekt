@@ -478,7 +478,10 @@ static DataType type(void) {
   } else if (token.type == TOK_BOOLEAN) {
     advance();
     return TYPE_BOOL;
-  } else {
+  } else if(token.type == TOK_IDENTIFIER){
+    error_exit(ERR_SEM_UNDEFINED, (int)token.line, "neznamy typ '%s'", 
+    token.value.string);
+  }else {
     error_exit(ERR_SYNTAX, (int)token.line, "bol ocakavany datovy typ");
   }
 }
