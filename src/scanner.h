@@ -10,7 +10,6 @@
 
 #include <stdint.h>
 #include <stdio.h>
-#include <ctype.h>
 
 typedef enum {
   // identifikátori a špecialne tokeny
