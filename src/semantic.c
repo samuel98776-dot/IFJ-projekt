@@ -77,12 +77,12 @@ static FuncSymbol builtins[] = {
     {p_ord, 2, TYPE_INT, NULL, FUNC_DONE, NULL},       // ord
     {p_int, 1, TYPE_STRING, NULL, FUNC_DONE, NULL},    // chr
     {NULL, 0, TYPE_BOOL, NULL, FUNC_DONE, NULL},       // readBoolean
+    {p_double, 1, TYPE_DOUBLE, NULL, FUNC_DONE, NULL} // floor (valmem)
 };
 
 static const char *builtins_names[] = {
-    "print",     "readLine", "readInt", "readDouble", "toStr",      "toInt",
-    "strLength", "subStr",   "ord",     "chr",        "readBoolean"};
-
+    "print",     "readLine", "readInt", "readDouble", "toStr", "toInt",
+    "strLength", "subStr",   "ord",     "chr",  "readBoolean"," $floor" };
 /** @brief Puts the built-in functions into the function table */
 
 static void add_builtins(void) {
