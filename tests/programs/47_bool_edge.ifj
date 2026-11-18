@@ -1,0 +1,21 @@
+import ifj26.*
+
+def neg(b: Boolean): Boolean = !b
+
+@main def run(): Unit =
+  var go = true
+  var n = 0
+  while go do
+    n = n + 1
+    go = n < 3
+  val cmp = 1 < 2
+  print(n)
+  print("\n")
+  print(!true == false)
+  print("\n")
+  print(neg(neg(true)))
+  print("\n")
+  print(cmp == true)
+  print("\n")
+  print(!(1 < 2) || 2 < 3 && !false)
+  print("\n")

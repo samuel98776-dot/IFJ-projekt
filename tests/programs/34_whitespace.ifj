@@ -1,0 +1,12 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val a =	1
+      
+  // comment at the same indentation
+        // comment at another indentation
+
+  val b = a	+	2
+  print(b)
+  print("\n")
+  print("end")

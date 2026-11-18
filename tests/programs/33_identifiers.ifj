@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val _x = 1
+  val a1_b = 2
+  val Val = 3
+  val camelCase = 4
+  print(_x + a1_b + Val + camelCase)
+  print("\n")

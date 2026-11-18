@@ -1,0 +1,17 @@
+import ifj26.*
+
+def sub(a: Int, b: Int) = a - b
+
+def cat(a: String, b: String, c: String) = a + b + c
+
+def mix(a: Int, b: Double, c: String) = c + toStr(a) + toStr(b)
+
+@main def run(): Unit =
+  print(sub(10, 3))
+  print("\n")
+  print(cat("a", "b", "c"))
+  print("\n")
+  print(mix(1, 2.5, "z"))
+  print("\n")
+  print(sub(sub(10, 3), 2))
+  print("\n")

@@ -1,0 +1,22 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var s = ""
+  var i = 0
+  while i < 3 do
+    s = s + toStr(i)
+    i = i + 1
+  print(s)
+  print("\n")
+  print("a b" + "#c")
+  print("\n")
+  print(subStr("abc", 2, 3))
+  print("\n")
+  print(chr(ord("z", 0)))
+  print("\n")
+  print(ord("abc", -1))
+  print("\n")
+  print("x" + "")
+  print("\n")
+  print(strLength("a b\tc"))
+  print("\n")
