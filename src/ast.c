@@ -178,11 +178,13 @@ void ast_free(Node *node) {
   case NODE_CALL:
     free(node->data.call.name);
     node_list_free(&node->data.call.args);
+    free(node->data.call.arg_list_sizes);
     break;
 
   case NODE_FUNC_DEF:
     for (size_t i = 0; i < node->data.func_def.param_count; i++) {
       free(node->data.func_def.params[i].name);
+      free(node->data.func_def.list_sizes);
     }
     free(node->data.func_def.params);
     free(node->data.func_def.name);

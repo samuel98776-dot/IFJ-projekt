@@ -113,6 +113,8 @@ struct Node {
       DataType return_type;
       bool is_main;
       Node *body;
+      size_t *list_sizes;
+      size_t list_count;
     } func_def;
 
     struct {
@@ -172,6 +174,8 @@ struct Node {
     struct {
       char *name;
       NodeList args;
+      size_t *arg_list_sizes;
+      size_t arg_list_count;
     } call;
   } data;
 };
@@ -194,6 +198,7 @@ Node *ast_new_program(void);
  * @param return_type Declared return type
  * @param is_main True if the function is main
  * @param body Body of the function, the node takes ownership of it
+ * @note list_sizes and list_count are set by the parses after the call
  * @return New node
  */
 Node *ast_new_func_def(const char *name, Param *params, size_t param_count,
