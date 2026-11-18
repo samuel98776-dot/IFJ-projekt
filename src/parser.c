@@ -101,9 +101,12 @@ static void function_list(Node *program) {
 /**
  * @brief Reads one function definition
  *
- * <def-funkcie> -> <anotacia> TOK_DEF TOK_IDENTIFIER TOK_L_PTHESIS
- *                  <parametre> TOK_R_PTHESIS <navratovy-typ>
- *                  TOK_ASSIGN <telo-funkcie>
+ * <def-funkcie>        -> <anotacia> TOK_DEF TOK_IDENTIFIER
+ *                         <zoznamy-parametrov> <navratovy-typ>
+ *                         TOK_ASSIGN <telo-funkcie>
+ * <zoznamy-parametrov> -> TOK_L_PTHESIS <parametre> TOK_R_PTHESIS
+ *                         <zoznamy-parametrov>
+ * <zoznamy-parametrov> -> eps
  * @return node of the function
  */
 static Node *function_definition(void) {
@@ -116,17 +119,27 @@ static Node *function_definition(void) {
   }
   char *name = error_strdup(token.value.string);
   advance();
-  expected_type(TOK_L_PTHESIS, "'('");
   Param *params = NULL;
   size_t param_count = 0;
-  parameters(&params, &param_count);
-  expected_type(TOK_R_PTHESIS, "')'");
+  size_t *list_sizes = NULL;
+  size_t list_count = 0;
+  while(token.type == TOK_L_PTHESIS){
+    advance();
+    size_t before = param_count;
+    parameters(&params, &param_count);
+    expected_type(TOK_R_PTHESIS, "')'");
+    list_sizes = error_realloc(list_sizes, (list_count + 1) * sizeof *list_sizes);
+    list_sizes[list_count] = param_count - before;
+    list_count++;
+  }
   DataType return_ = return_type();
   expected_type(TOK_ASSIGN, "'='");
   Node *body = fnc_body();
   Node *node =
       ast_new_func_def(name, params, param_count, return_, is_main, body);
   node->line = line;
+  node->data.func_def.list_sizes = list_sizes;
+  node->data.func_def.list_count = list_count;
   free(name);
   return node;
 }
@@ -155,14 +168,14 @@ static void optional_eol(void) {
  * <dalsie-parametre>  -> eps
  * <koniec-parametrov> -> <parameter> <dalsie-parametre>
  * <koniec-parametrov> -> eps
- * @param params output: array of parameters
- * @param count  output: number of parameters
+ * @param params array of parameters, new ones are added to end
+ * @param count  number of parameters i array
  */
 static void parameters(Param **params, size_t *count) {
 
-  Param *arr = NULL;
-  size_t n = 0;
-  size_t cap = 0;
+  Param *arr = *params;
+  size_t n = *count;
+  size_t cap = n;
   if (token.type == TOK_R_PTHESIS) {
     return;
   } else {
