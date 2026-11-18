@@ -1,0 +1,18 @@
+import ifj26.*
+
+@main def run(): Unit =
+  val s = "abc"
+  val d = 2.7
+  val n = 26
+  print(s.length)
+  print("\n")
+  print(n.toString + "x")
+  print("\n")
+  print(d.toInt)
+  print("\n")
+  print((1 + 2).toString)
+  print("\n")
+  print(-d.toInt)
+  print("\n")
+  print(s"IFJ$n costs ${n + 1}")
+  print("\n")

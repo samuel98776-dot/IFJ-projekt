@@ -9,6 +9,7 @@
 #include "error.h"
 #include "stack.h"
 #include <stdlib.h>
+#include <string.h>
 
 // Precedence syntax analysis (PSA)
 //
@@ -347,6 +348,27 @@ static Node *make_operand(const token_t *tok) {
 }
 
 /**
+ * @brief Creates a call of a built-in function with one argument
+ * 
+ * Used where a call is made from another syntax: x.toInt -> toInt(x)
+ * (VALMEM) and ${e} -> toStr(e) (INTERPOLATEDS). The call has one argument
+ * list with one argument, like an ordinary call f(x).
+ * 
+ * @paragraph name Function name, copied into the node
+ * @param arg Argument, the call takes the ownership of it
+ * @param line Line of the call
+ * @return New call node
+ */
+static Node *make_call1(const char *name, Node *arg, size_t line) {
+  Node *call = ast_new_call(name);
+  call->line = line;
+  node_list_append(&call->data.call.args, arg);
+  call->data.call.arg_list_sizes = error_malloc(sizeof(size_t));
+  call->data.call.arg_list_sizes[0] = 1;
+  call->data.call.arg_list_count = 1;
+  return call;
+}
+/**
  * @brief Frees the processed token and moves to the next one
  *
  * The first token of the expression may come from the parser (first), then
@@ -390,6 +412,46 @@ static Node *psa_parse(scanner_t *scanner, token_t *current, token_t *first,
   bool prev_operand = false; // true after an operand or ')'
 
   while (true) {
+    // VALMEM: '.' after an operand, e.g. x.toInt -> toInt(x)
+    // '.' binds stronger than every operator, so it is applied right away
+    // to the operand on top of the stack
+    if(tok->type == TOK_DOT && prev_operand) {
+      PsaItem *item = (PsaItem *)s->top->data;
+
+      // (a + b).toInt: first reduce ( E ) to E, then the member goes to E
+      if(item->kind == ITEM_TERM && item->sym == PSA_RPAR) {
+        reduce(s, tok->line);
+        item = (PsaItem *)s->top->data;
+      }
+
+      size_t line = tok->line;
+      tok = advance(scanner, tok, current); // skip '.'
+
+      if(tok->type != TOK_IDENTIFIER) {
+        error_exit(ERR_SYNTAX, tok->line, "Expected member name after '.'");
+      }
+
+      // the member is turned into a call of the built-in function
+      const char *builtin = NULL;
+      if(strcmp(tok->value.string, "toString") == 0) {
+        builtin = "toStr";
+      } else if (strcmp(tok->value.string, "toInt") == 0) {
+        builtin = "toInt";
+      } else if (strcmp(tok->value.string, "length") == 0) {
+        builtin = "strLength";
+      } else if (strcmp(tok->value.string, "floor") == 0) {
+        builtin = "$floor";
+      } else {
+        error_exit(ERR_SYNTAX, tok->line, "Unknown member '%s'",
+                   tok->value.string);
+      }
+
+      // the operand becomes the argument, e.g. x -> toInt(x)
+      item->node = make_call1(builtin, item->node, line);
+
+      tok = advance(scanner, tok, current); // skip the member name
+      continue; // another '.' may follow: x.floor.toInt
+    }
     PsaSymbol in = token_to_symbol(tok, prev_operand);
     PsaItem *top = top_terminal(s);
 
@@ -514,7 +576,7 @@ static Node *parse_call(scanner_t *scanner, token_t *current, const char *name,
     advance(scanner, current, current);
     size_t count = 0; // number of arguments in this list
 
-    // arugments separated by ',' ended by ')', an empty list is foo()
+    // arguments separated by ',' ended by ')', an empty list is foo()
     if(current->type != TOK_R_PTHESIS) {
       while(true) {
         Node *arg = psa_parse(scanner, current, NULL, true);
@@ -543,7 +605,7 @@ static Node *parse_call(scanner_t *scanner, token_t *current, const char *name,
     call->data.call.arg_list_sizes[n] = count;
     call->data.call.arg_list_count = n + 1;
 
-    // another '(' right afer ')' starts the next list (PARAMLIST)
+    // another '(' right after ')' starts the next list (PARAMLISTS)
   } while (current->type == TOK_L_PTHESIS);
 
   return call;
@@ -587,9 +649,7 @@ static Node *parse_interp(scanner_t *scanner, token_t *current) {
     Node *e = psa_parse(scanner, current, NULL, false);
 
     // result = result + toStr(e)
-    Node *call = ast_new_call("toStr");
-    call->line = line;
-    node_list_append(&call->data.call.args, e);
+    Node *call = make_call1("toStr", e, line);
     result = ast_new_binop(OP_PLUS, result, call);
 
     // every expression is followed by a text part, maybe an empty one
