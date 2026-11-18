@@ -14,6 +14,14 @@
 #include <ctype.h>
 
 
+typedef enum{
+  INTERP_NONE,
+  INTERP_PART_NEXT,
+  INTERP_ID_NEXT,
+  INTERP_EXPR,
+  INTERP_END_NEXT,
+}InterpState;
+
 //promt
 struct scanner{
     FILE *file; 
@@ -27,6 +35,9 @@ struct scanner{
     size_t pending_dedents;
     bool at_line_start;
     bool pending_dot;
+
+    InterpState interp_state;
+    bool interp_multiline;
 
     size_t bracket_depth;
 };
@@ -86,6 +97,9 @@ scanner_t *scanner_create(FILE *input){
     s->at_line_start = true;
     s->bracket_depth = 0;
     s->pending_dot = false;
+
+    s->interp_state = INTERP_NONE;
+    s->interp_multiline = false;
     return s;
 }
 
@@ -167,6 +181,96 @@ static bool skip_block_comment(scanner_t *s, size_t line){
     return had_newline;
 }
 
+static void read_escape(scanner_t *s, dstring_t *ds, size_t line){
+    int c = read_char(s);
+    switch(c){
+        case '\\': dstring_append(ds,'\\'); break;
+        case '"': dstring_append(ds,'"'); break;
+        case 'r':  dstring_append(ds, '\r'); break;
+        case 't':  dstring_append(ds, '\t'); break;
+        case 'n': dstring_append(ds,'\n'); break;
+        default:
+            dstring_free(ds);
+            error_exit(ERR_LEXICAL,line, "neznama escape sekvencia");
+        }
+}
+
+static token_t read_interp_part(scanner_t *s){
+    token_t tok = {0};
+    dstring_t ds;
+    tok.type = TOK_INTERP_PART;
+    tok.line = s->line; tok.column = s->column;
+
+    if(!dstring_init(&ds))
+                error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+    
+    while(1){
+        int c = read_char(s);
+        if(c == EOF){                                  
+            dstring_free(&ds);
+            error_exit(ERR_LEXICAL, tok.line, "neukonceny retazec");
+        }
+        else if(c == '\n' && !s->interp_multiline){    
+            dstring_free(&ds);
+            error_exit(ERR_LEXICAL, tok.line, "neukonceny retazec");
+        }
+        else if(c == '"'){                             
+            if(!s->interp_multiline){
+                s->interp_state = INTERP_END_NEXT;
+                tok.value.string = dstring_take(&ds);
+                return tok;
+            }
+            else{
+                int n = read_char(s);
+                if(n == '"'){
+                    int m = read_char(s);
+                    if(m == '"'){
+                        s->interp_state = INTERP_END_NEXT;
+                        tok.value.string = dstring_take(&ds);
+                        return tok;
+                    }
+                    dstring_append(&ds,c);
+                    dstring_append(&ds,n);
+                    return_char(m,s);
+                }
+                else{
+                    dstring_append(&ds,c);
+                    return_char(n,s);
+
+                }
+            }    
+        }
+        else if(c == '$'){   
+            int n = read_char(s);
+            if(n == '$')
+                dstring_append(&ds,n);
+            else if(n == '{'){
+                s->interp_state = INTERP_EXPR;
+                tok.value.string = dstring_take(&ds);
+                return tok;
+
+            }
+            else if(isalpha(n) || n == '_'){
+                return_char(n,s);
+                s->interp_state = INTERP_ID_NEXT;
+                tok.value.string = dstring_take(&ds);
+                return tok;
+            }
+            else{
+                dstring_free(&ds);
+                error_exit(ERR_LEXICAL, tok.line, "za $ musi nasledovat identifikator, { alebo $");
+
+            }
+        }
+        else if(c == '\\' && !s->interp_multiline){    
+            read_escape(s, &ds, tok.line);
+        }
+        else{                                          
+            dstring_append(&ds, c);
+        }
+    }
+}
+
 token_t get_next_token(scanner_t *s){
     token_t tok = {0};
     dstring_t ds;
@@ -176,7 +280,40 @@ token_t get_next_token(scanner_t *s){
     bool saw_tab = false;
     bool is_double = false;
     
+    switch(s->interp_state){
+        case INTERP_PART_NEXT:
+            return read_interp_part(s);
 
+        case INTERP_ID_NEXT:{
+            tok.line = s->line;
+            tok.column = s->column;
+            if(!dstring_init(&ds))
+                error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+            c = read_char(s);
+
+            do{
+                if (!dstring_append(&ds, c))
+                    error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+                c = read_char(s);
+            }while(c == '_' || isalnum(c));
+            return_char(c, s);
+
+            s->interp_state = INTERP_PART_NEXT;
+            tok.type = TOK_IDENTIFIER;
+            tok.value.string = dstring_take(&ds);
+            return tok;
+        }
+
+        case INTERP_END_NEXT:{
+            s->interp_state = INTERP_NONE;
+            tok.line = s->line; 
+            tok.column = s->column;
+            tok.type = TOK_INTERP_END;
+            return tok;
+        }
+        default:
+            break;
+    }
 
     if(s->pending_dedents>0){
         s->pending_dedents--;
@@ -291,10 +428,42 @@ token_t get_next_token(scanner_t *s){
         tok.line = s->line;
         tok.column = s->column;
         c = read_char(s);
-    }while (c == ' ');
+    }while (c == ' ' || c == '\t');
 
     /* identifikátor, _ alebo kľúčové slovo */
     if (isalpha(c) || c == '_') {
+        if(c == 's'){
+            int n = read_char(s);
+            if(n == '"'){
+                if(s->interp_state != INTERP_NONE)
+                    error_exit(ERR_LEXICAL, tok.line,"vnorena interpolacia nie je podporovana");
+
+                int m = read_char(s);
+                if(m!='"'){
+                    return_char(m,s);
+                    s->interp_multiline = false;
+                }
+                else{
+                    int o = read_char(s);
+                    if(o=='"')
+                        s->interp_multiline = true;
+                    else{
+                        return_char(o,s);
+                        if (!dstring_init(&ds))
+                            error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+
+                        tok.type = TOK_STRING_LIT;
+                        tok.value.string = dstring_take(&ds);
+                        return tok;
+                    }
+                }
+                s->interp_state = INTERP_PART_NEXT;
+                tok.type = TOK_INTERP_START;
+                return tok;
+            }
+            else    
+                return_char(n,s);
+        }
         if (!dstring_init(&ds))
             error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
 
@@ -406,6 +575,9 @@ token_t get_next_token(scanner_t *s){
     //generovalo ai doplnit prompt
     switch (c) {
         case EOF:{  
+            if(s->interp_state == INTERP_EXPR)
+                error_exit(ERR_LEXICAL, tok.line, "neukonceny retazec");
+
             if(!s->at_line_start){
                 s->at_line_start = true;
                 tok.type = TOK_EOL;
@@ -416,6 +588,9 @@ token_t get_next_token(scanner_t *s){
         }
 
         case '\n':{
+            if(s->interp_state == INTERP_EXPR)
+                error_exit(ERR_LEXICAL, tok.line, "neukonceny retazec");
+
             if(s->bracket_depth > 0){
                 c = read_char(s);
                 while(c == ' ' || c == '\t' || c == '\n' || c == '/'){
@@ -583,17 +758,7 @@ token_t get_next_token(scanner_t *s){
                     error_exit(ERR_LEXICAL, tok.line, "neukonceny retazec");
                 }
                 if(c == '\\'){
-                    c = read_char(s);
-                    switch(c){
-                    case '\\': dstring_append(&ds,'\\'); break;
-                    case '"': dstring_append(&ds,'"'); break;
-                    case 'r':  dstring_append(&ds, '\r'); break;
-                    case 't':  dstring_append(&ds, '\t'); break;
-                    case 'n': dstring_append(&ds,'\n'); break;
-                    default:
-                        dstring_free(&ds);
-                        error_exit(ERR_LEXICAL, tok.line, "neznama escape sekvencia");
-                    }
+                    read_escape(s,&ds,tok.line);
                 }
                 else
                     dstring_append(&ds,c);
@@ -676,6 +841,14 @@ token_t get_next_token(scanner_t *s){
             dstring_free(&ds);
             tok.type = TOK_MAIN_ANNOTATION;
             return tok;
+        }
+    
+        case '}':{
+            if(s->interp_state == INTERP_EXPR){
+                s->interp_state = INTERP_PART_NEXT;
+                return get_next_token(s);
+            }
+            break;
         }
     default: break;
     }
