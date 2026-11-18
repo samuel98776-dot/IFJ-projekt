@@ -428,7 +428,7 @@ token_t get_next_token(scanner_t *s){
         tok.line = s->line;
         tok.column = s->column;
         c = read_char(s);
-    }while (c == ' ');
+    }while (c == ' ' || c == '\t');
 
     /* identifikátor, _ alebo kľúčové slovo */
     if (isalpha(c) || c == '_') {
