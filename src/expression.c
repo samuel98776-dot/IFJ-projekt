@@ -366,8 +366,8 @@ static token_t *advance(scanner_t *scanner, token_t *tok, token_t *current) {
   return current;
 }
 
+// forward declaration, both functions are defined below psa_parse
 static Node *parse_interp(scanner_t *scanner, token_t *current);
-// forward declaration, parse_call is defined below psa_parse
 static Node *parse_call(scanner_t *scanner, token_t *current, const char *name,
                         size_t line);
 
@@ -427,11 +427,12 @@ static Node *psa_parse(scanner_t *scanner, token_t *current, token_t *first,
         break; // the token was already advanced
       }
 
+      // interpolated string s"...": the whole string is one operand i
       if(in == PSA_ID && tok->type == TOK_INTERP_START){
         node = parse_interp(scanner,current);
         stack_push(s, item_new(ITEM_TERM, PSA_ID, OP_PLUS, node));
         prev_operand = true;
-        break;
+        break; // the token was already advanced
       }
 
       // '(' immediately followed by ')' is the Unit literal, an operand
@@ -491,7 +492,9 @@ Node *parse_expression(scanner_t *scanner, token_t *current, token_t *first) {
  * @brief Parses a function call, current is '(' after the function name
  *
  * Each argument is parsed by a recursive call of psa_parse, which stops
- * at ',' or at ')' of the call.
+ * at ',' or at ')' of the call. More argument lists may follow each other
+ * (PARAMLISTS, e.g. add(1)(2)), the arguments of all lists are stored in one
+ * array and arg_list_sizes keeps the number of arguments in each list
  *
  * @param scanner Scanner
  * @param current Current token ('('), after the call the token after ')'
@@ -505,67 +508,106 @@ static Node *parse_call(scanner_t *scanner, token_t *current, const char *name,
   Node *call = ast_new_call(name);
   call->line = line;
 
-  // skip "("
-  advance(scanner, current, current);
-
-  // empty call: foo()
-  if (current->type == TOK_R_PTHESIS) {
+  // one pass of the loop is one argument list , e.g. add(1)(2,3) has two 
+  do {
+    // skip "("
     advance(scanner, current, current);
-    return call;
-  }
+    size_t count = 0; // number of arguments in this list
 
-  // arguments separated by ',' ended by ')'
-  while (true) {
-    Node *arg = psa_parse(scanner, current, NULL, true);
-    node_list_append(&call->data.call.args, arg);
+    // arugments separated by ',' ended by ')', an empty list is foo()
+    if(current->type != TOK_R_PTHESIS) {
+      while(true) {
+        Node *arg = psa_parse(scanner, current, NULL, true);
+        node_list_append(&call->data.call.args, arg);
+        count++;
 
-    if (current->type == TOK_COMMA) {
-      advance(scanner, current, current); // next argument
-    } else if (current->type == TOK_R_PTHESIS) {
-      advance(scanner, current, current); // end of the call
-      break;
-    } else {
-      error_exit(ERR_SYNTAX, current->line, "Expected ',' or ')' in call");
+        if(current->type == TOK_COMMA) {
+          advance(scanner, current, current); // next argument
+        }
+        else if (current->type == TOK_R_PTHESIS) {
+          break; // end of the list, ')' is skipped below
+        }
+        else {
+          error_exit(ERR_SYNTAX, current->line, "Expected ',' or ')' in call");
+        }
+      }
     }
-  }
+
+    // skip ")"
+    advance(scanner, current, current);
+
+    // remember the size of the list
+    size_t n = call->data.call.arg_list_count;
+    call->data.call.arg_list_sizes = error_realloc(
+      call->data.call.arg_list_sizes, (n+1) * sizeof(size_t));
+    call->data.call.arg_list_sizes[n] = count;
+    call->data.call.arg_list_count = n + 1;
+
+    // another '(' right afer ')' starts the next list (PARAMLIST)
+  } while (current->type == TOK_L_PTHESIS);
+
   return call;
 }
 
-static Node *parse_interp(scanner_t *scanner, token_t *current){
-    size_t line = current->line;
-    advance(scanner, current, current);
+/**
+ * @brief Parses an interpolated string s"..." (INTERPOLATEDS)
+ *
+ * The scanner splits the string into tokens: TOK_INTERP_START, then text parts
+ * (TOK_INTERP_PART) and the embedded expressions between them, and
+ * TOK_INTERP_END. The string is turned into a concatenation, each expression
+ * is converted by toStr:
+ *   s"a${x}b"  ->  "a" + toStr(x) + "b"
+ * Empty text parts are skipped, only the first part is always used, so the
+ * result is a String even if the string starts with an expression.
+ *
+ * @param scanner Scanner
+ * @param current Current token (TOK_INTERP_START), after the call the token
+ *                after TOK_INTERP_END
+ * @return Expression tree of the concatenation
+ * @note Ends the program with error 2 if a text part is missing
+ */
+static Node *parse_interp(scanner_t *scanner, token_t *current) {
+  size_t line = current->line;
+  advance(scanner, current, current); // skip TOK_INTERP_START
 
-    if(current->type != TOK_INTERP_PART)
-      error_exit(ERR_SYNTAX, current->line, "Expected string part");
-
-    Literal lit = {0};
-    lit.type = TYPE_STRING;
-    lit.value.string_val = current->value.string;
-    Node *result = ast_new_literal(lit);
-    result->line = line;
-    advance(scanner, current, current); 
-
-    while (current->type != TOK_INTERP_END) {
-        Node *e = psa_parse(scanner, current, NULL, false);
-
-        Node *call = ast_new_call("toStr");
-        call->line = line;
-        node_list_append(&call->data.call.args, e);
-        result = ast_new_binop(OP_PLUS, result, call);
-
-        if(current->type != TOK_INTERP_PART)
-          error_exit(ERR_SYNTAX, current->line, "Expected string part");
-        
-        if(current->value.string[0] != '\0'){
-          Literal part = {0};
-          part.type = TYPE_STRING;
-          part.value.string_val = current->value.string;
-          Node *part_node = ast_new_literal(part);
-          part_node->line = line;
-          result = ast_new_binop(OP_PLUS, result, part_node);
-        }
-        advance(scanner, current, current);
+  // the first text part, it may be empty ("")
+  if (current->type != TOK_INTERP_PART) {
+    error_exit(ERR_SYNTAX, current->line, "Expected string part");
   }
+  Literal lit = {0};
+  lit.type = TYPE_STRING;
+  lit.value.string_val = current->value.string; // copied by ast_new_literal
+  Node *result = ast_new_literal(lit);
+  result->line = line;
   advance(scanner, current, current);
+
+  // pairs of an embedded expression and the text part after it
+  while (current->type != TOK_INTERP_END) {
+    // the expression ends at the next TOK_INTERP_PART (it is PSA_END)
+    Node *e = psa_parse(scanner, current, NULL, false);
+
+    // result = result + toStr(e)
+    Node *call = ast_new_call("toStr");
+    call->line = line;
+    node_list_append(&call->data.call.args, e);
+    result = ast_new_binop(OP_PLUS, result, call);
+
+    // every expression is followed by a text part, maybe an empty one
+    if (current->type != TOK_INTERP_PART) {
+      error_exit(ERR_SYNTAX, current->line, "Expected string part");
+    }
+
+    // result = result + "text", an empty part is not added
+    if (current->value.string[0] != '\0') {
+      Literal part = {0};
+      part.type = TYPE_STRING;
+      part.value.string_val = current->value.string;
+      Node *part_node = ast_new_literal(part);
+      part_node->line = line;
+      result = ast_new_binop(OP_PLUS, result, part_node);
+    }
+    advance(scanner, current, current);
+  }
+  advance(scanner, current, current); // skip TOK_INTERP_END
   return result;
 }
