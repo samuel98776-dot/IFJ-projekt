@@ -1,0 +1,26 @@
+import ifj26.*
+
+def f(x: Int) = "a" + toStr(x)
+
+@main def run(): Unit =
+  val s = "hello"
+  print("abc".length)
+  print("\n")
+  print(5.toString + "!")
+  print("\n")
+  print(2.5.toString)
+  print("\n")
+  print(f(12).length)
+  print("\n")
+  print(1 + "ab".length * 2)
+  print("\n")
+  print(-2.7.toInt)
+  print("\n")
+  print(true.toString)
+  print("\n")
+  print(().toString)
+  print("\n")
+  print(s.length.toString + "x")
+  print("\n")
+  print((s + "!").length)
+  print("\n")

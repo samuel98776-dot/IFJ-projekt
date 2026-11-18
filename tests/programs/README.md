@@ -34,3 +34,14 @@ the .ifj file, the expected exit code and the expected output."
 Second set (`32_`–`52_` and the new `eN_` tests), prompt:
 "Make more tests for edge cases that the first set does not cover: unusual literals and whitespace, expressions over more lines in parentheses, wrong indentation and syntax, return value rules, Unit as a type, argument order, deep recursion and nested loops, and more
 error cases. Same format as before." (+ attached the IFJ26 specification and the first set of tests)
+
+Third set (`54_`–`63_` and the `eN_` tests for PARAMLISTS, VALMEM and
+INTERPOLATEDS), prompt:
+"Make tests for the PARAMLISTS, VALMEM and INTERPOLATEDS extensions:
+functions without parentheses, more parameter lists, empty lists and
+evaluation order of the arguments; members on literals, calls and
+parenthesized expressions, chaining, precedence and floor with negative
+numbers; $id, ${expr}, $$, escapes, multi-line interpolated strings and
+interpolation inside expressions. Add the error cases from the
+specification. Same format as before."
+(+ attached the IFJ26 specification)

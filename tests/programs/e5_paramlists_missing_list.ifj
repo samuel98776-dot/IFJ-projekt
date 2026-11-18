@@ -1,0 +1,6 @@
+import ifj26.*
+
+def add(a: Int)(b: Int)(c: Int) = a + b + c
+
+@main def run(): Unit =
+  print(add(1)(2))

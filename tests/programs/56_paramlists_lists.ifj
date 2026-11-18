@@ -1,0 +1,25 @@
+import ifj26.*
+
+def sub(a: Int)(b: Int) = a - b
+
+def mid(a: Int)()(b: Int, c: Int) = a * 100 + b * 10 + c
+
+def cat(a: String)(b: String, c: String)(d: String): String = a + b + c + d
+
+def sum(n: Int)(acc: Int): Int =
+  if n == 0 then
+    return acc
+  else
+    return sum(n - 1)(acc + n)
+
+@main def run(): Unit =
+  print(sub(10)(3))
+  print("\n")
+  print(mid(1)()(2, 3))
+  print("\n")
+  print(cat("a")("b", "c")("d"))
+  print("\n")
+  print(sum(4)(0))
+  print("\n")
+  print(sub(sub(10)(3))(2))
+  print("\n")

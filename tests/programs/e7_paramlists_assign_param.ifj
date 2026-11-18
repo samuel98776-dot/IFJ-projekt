@@ -1,0 +1,8 @@
+import ifj26.*
+
+def f(a: Int)(b: Int) =
+  b = 1
+  a + b
+
+@main def run(): Unit =
+  print(f(1)(2))
