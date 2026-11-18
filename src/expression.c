@@ -142,6 +142,7 @@ static PsaSymbol token_to_symbol(const token_t *tok, bool prev_operand) {
   case TOK_STRING_LIT:
   case TOK_TRUE:
   case TOK_FALSE:
+  case TOK_INTERP_START:
     return PSA_ID;
   default:
     return PSA_END;
@@ -365,6 +366,7 @@ static token_t *advance(scanner_t *scanner, token_t *tok, token_t *current) {
   return current;
 }
 
+static Node *parse_interp(scanner_t *scanner, token_t *current);
 // forward declaration, parse_call is defined below psa_parse
 static Node *parse_call(scanner_t *scanner, token_t *current, const char *name,
                         size_t line);
@@ -423,6 +425,13 @@ static Node *psa_parse(scanner_t *scanner, token_t *current, token_t *first,
         stack_push(s, item_new(ITEM_TERM, PSA_ID, OP_PLUS, node));
         prev_operand = true;
         break; // the token was already advanced
+      }
+
+      if(in == PSA_ID && tok->type == TOK_INTERP_START){
+        node = parse_interp(scanner,current);
+        stack_push(s, item_new(ITEM_TERM, PSA_ID, OP_PLUS, node));
+        prev_operand = true;
+        break;
       }
 
       // '(' immediately followed by ')' is the Unit literal, an operand
@@ -520,4 +529,43 @@ static Node *parse_call(scanner_t *scanner, token_t *current, const char *name,
     }
   }
   return call;
+}
+
+static Node *parse_interp(scanner_t *scanner, token_t *current){
+    size_t line = current->line;
+    advance(scanner, current, current);
+
+    if(current->type != TOK_INTERP_PART)
+      error_exit(ERR_SYNTAX, current->line, "Expected string part");
+
+    Literal lit = {0};
+    lit.type = TYPE_STRING;
+    lit.value.string_val = current->value.string;
+    Node *result = ast_new_literal(lit);
+    result->line = line;
+    advance(scanner, current, current); 
+
+    while (current->type != TOK_INTERP_END) {
+        Node *e = psa_parse(scanner, current, NULL, false);
+
+        Node *call = ast_new_call("toStr");
+        call->line = line;
+        node_list_append(&call->data.call.args, e);
+        result = ast_new_binop(OP_PLUS, result, call);
+
+        if(current->type != TOK_INTERP_PART)
+          error_exit(ERR_SYNTAX, current->line, "Expected string part");
+        
+        if(current->value.string[0] != '\0'){
+          Literal part = {0};
+          part.type = TYPE_STRING;
+          part.value.string_val = current->value.string;
+          Node *part_node = ast_new_literal(part);
+          part_node->line = line;
+          result = ast_new_binop(OP_PLUS, result, part_node);
+        }
+        advance(scanner, current, current);
+  }
+  advance(scanner, current, current);
+  return result;
 }
