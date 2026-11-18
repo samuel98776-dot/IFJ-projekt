@@ -82,7 +82,7 @@ static FuncSymbol builtins[] = {
 
 static const char *builtins_names[] = {
     "print",     "readLine", "readInt", "readDouble", "toStr", "toInt",
-    "strLength", "subStr",   "ord",     "chr",  "readBoolean"," $floor" };
+    "strLength", "subStr",   "ord",     "chr",  "readBoolean","$floor" };
 /** @brief Puts the built-in functions into the function table */
 
 static void add_builtins(void) {
@@ -487,8 +487,37 @@ static DataType check_statement(Node *statement) {
 }
 
 /** @brief Checks if a type is Int or Double */
-
 static bool is_numeric(DataType t) { return t == TYPE_INT || t == TYPE_DOUBLE; }
+
+
+/**
+ * @brief Checks that a call has the same argument lists as the definition
+ *        (PARAMLISTS), error 5 otherwise
+ * @param call call node
+ * @param fs   called function
+ */
+static void check_arg_lists(Node *call, FuncSymbol *fs) {
+  size_t def_count = 1;
+  size_t *def_sizes = &fs->param_count;
+  if (fs->def != NULL) {
+    def_count = fs->def->data.func_def.list_count;
+    def_sizes = fs->def->data.func_def.list_sizes;
+  }
+
+  if (call->data.call.arg_list_count != def_count) {
+    error_exit(ERR_SEM_ARGUMENTS, (int)call->line,
+               "funkcia '%s' ma %zu zoznamov parametrov, volanie ma %zu",
+               call->data.call.name, def_count, call->data.call.arg_list_count);
+  }
+  for (size_t i = 0; i < def_count; i++) {
+    if (call->data.call.arg_list_sizes[i] != def_sizes[i]) {
+      error_exit(ERR_SEM_ARGUMENTS, (int)call->line,
+                 "%zu. zoznam argumentov funkcie '%s' ma zly pocet argumentov",
+                 i + 1, call->data.call.name);
+    }
+  }
+}
+
 
 /**
  * @brief Checks an expression and finds its type
@@ -509,13 +538,21 @@ static DataType check_expression(Node *expr) {
   case NODE_VAR: {
     Symbol *sym = symtable_lookup(scopes, expr->data.var.name);
     if (sym == NULL) {
+      if(hashtable_search(functions, expr->data.var.name) != NULL){
+        Node *call = ast_new_call(expr->data.var.name);
+        call->line = expr->line;
+        free(expr->data.var.name);
+        *expr = *call;
+        free(call);
+        type = check_expression(expr);
+        break;
+      }
       error_exit(ERR_SEM_UNDEFINED, (int)expr->line,
                  "premenna '%s' nie je definovana", expr->data.var.name);
     }
     type = sym->type;
     free(expr->data.var.name);
     expr->data.var.name = error_strdup(sym->unique_name);
-
     break;
   }
 
@@ -617,6 +654,7 @@ static DataType check_expression(Node *expr) {
       error_exit(ERR_SEM_UNDEFINED, (int)expr->line,
                  "funkcia '%s' nie je definovana", expr->data.call.name);
     }
+    check_arg_lists(expr, fs);
     size_t arg_count = expr->data.call.args.count;
     if (arg_count != fs->param_count) {
       error_exit(ERR_SEM_ARGUMENTS, (int)expr->line,
