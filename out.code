@@ -1,0 +1,134 @@
+.IFJcode26
+DEFVAR GF@__ch
+DEFVAR GF@__i
+DEFVAR GF@__type
+DEFVAR GF@__tmp
+DEFVAR GF@__cond
+DEFVAR GF@__print_val
+DEFVAR GF@__result
+DEFVAR GF@__arg
+DEFVAR GF@__arg1
+DEFVAR GF@__arg2
+DEFVAR GF@__arg3
+DEFVAR GF@__start
+DEFVAR GF@__end
+DEFVAR GF@__src
+DEFVAR GF@__idx
+DEFVAR GF@__code
+CALL $fn_main
+EXIT int@0
+LABEL $fn_main
+CREATEFRAME
+PUSHFRAME
+DEFVAR LF@name$0
+DEFVAR LF@n$1
+DEFVAR LF@d$2
+PUSHS string@IFJ
+POPS LF@name$0
+PUSHS int@26
+POPS LF@n$1
+PUSHS string@
+PUSHS LF@name$0
+POPS GF@__arg2
+POPS GF@__arg1
+CONCAT GF@__result GF@__arg1 GF@__arg2
+PUSHS GF@__result
+PUSHS LF@n$1
+PUSHS int@1
+ADDS
+INT2STRS
+POPS GF@__arg2
+POPS GF@__arg1
+CONCAT GF@__result GF@__arg1 GF@__arg2
+PUSHS GF@__result
+PUSHS string@\032costs\032$0
+POPS GF@__arg2
+POPS GF@__arg1
+CONCAT GF@__result GF@__arg1 GF@__arg2
+PUSHS GF@__result
+POPS GF@__print_val
+TYPE GF@__type GF@__print_val
+JUMPIFNEQ $L0 GF@__type string@nil
+WRITE string@()
+JUMP $L1
+LABEL $L0
+WRITE GF@__print_val
+LABEL $L1
+PUSHS nil@nil
+POPS GF@__tmp
+PUSHS string@He\032said\032"hello",\032
+PUSHS LF@name$0
+POPS GF@__arg2
+POPS GF@__arg1
+CONCAT GF@__result GF@__arg1 GF@__arg2
+PUSHS GF@__result
+PUSHS string@.\010Second\032line.
+POPS GF@__arg2
+POPS GF@__arg1
+CONCAT GF@__result GF@__arg1 GF@__arg2
+PUSHS GF@__result
+POPS GF@__print_val
+TYPE GF@__type GF@__print_val
+JUMPIFNEQ $L2 GF@__type string@nil
+WRITE string@()
+JUMP $L3
+LABEL $L2
+WRITE GF@__print_val
+LABEL $L3
+PUSHS nil@nil
+POPS GF@__tmp
+PUSHS float@0x1.3c083126e978dp+0
+POPS LF@d$2
+PUSHS string@d=
+PUSHS LF@d$2
+FLOAT2STRS
+POPS GF@__arg2
+POPS GF@__arg1
+CONCAT GF@__result GF@__arg1 GF@__arg2
+PUSHS GF@__result
+POPS GF@__print_val
+TYPE GF@__type GF@__print_val
+JUMPIFNEQ $L4 GF@__type string@nil
+WRITE string@()
+JUMP $L5
+LABEL $L4
+WRITE GF@__print_val
+LABEL $L5
+PUSHS nil@nil
+POPS GF@__tmp
+PUSHS string@
+PUSHS LF@n$1
+INT2STRS
+POPS GF@__arg2
+POPS GF@__arg1
+CONCAT GF@__result GF@__arg1 GF@__arg2
+PUSHS GF@__result
+POPS GF@__print_val
+TYPE GF@__type GF@__print_val
+JUMPIFNEQ $L6 GF@__type string@nil
+WRITE string@()
+JUMP $L7
+LABEL $L6
+WRITE GF@__print_val
+LABEL $L7
+PUSHS nil@nil
+POPS GF@__tmp
+PUSHS string@a
+PUSHS string@b
+POPS GF@__arg2
+POPS GF@__arg1
+CONCAT GF@__result GF@__arg1 GF@__arg2
+PUSHS GF@__result
+POPS GF@__print_val
+TYPE GF@__type GF@__print_val
+JUMPIFNEQ $L8 GF@__type string@nil
+WRITE string@()
+JUMP $L9
+LABEL $L8
+WRITE GF@__print_val
+LABEL $L9
+PUSHS nil@nil
+POPS GF@__tmp
+PUSHS nil@nil
+POPFRAME
+RETURN
