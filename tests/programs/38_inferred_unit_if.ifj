@@ -1,0 +1,13 @@
+import ifj26.*
+
+def show(x: Int) =
+  if x > 0 then
+    print("pos")
+  else
+    print("neg")
+
+@main def run() =
+  show(1)
+  show(-1)
+  print(show(0))
+  print("\n")

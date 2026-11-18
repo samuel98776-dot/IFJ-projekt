@@ -1,0 +1,13 @@
+import ifj26.*
+
+def add(a: Int, b: Int) = a + b
+
+@main def run(): Unit =
+  add(1, 2)
+  strLength("abc")
+  readInt()
+  val x = readInt()
+  print("ok")
+  print("\n")
+  print(x)
+  print("\n")

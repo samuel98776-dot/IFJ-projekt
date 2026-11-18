@@ -1,0 +1,9 @@
+import ifj26.*
+
+def f(a: Int) =
+  while a > 0 do
+    a = a - 1
+  a
+
+@main def run(): Unit =
+  print(f(1))

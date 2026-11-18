@@ -1,0 +1,13 @@
+import ifj26.*
+
+def g(): Unit =
+  return 5
+
+def h(): Unit =
+  42
+
+@main def run(): Unit =
+  print(g())
+  print("\n")
+  print(h())
+  print("\n")

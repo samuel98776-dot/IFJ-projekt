@@ -1,0 +1,5 @@
+import ifj26.*
+
+@main def run(): Unit =
+  if "a" < 1 then
+    print(1)

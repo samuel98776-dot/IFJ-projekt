@@ -1,0 +1,13 @@
+import ifj26.*
+
+@main def run(): Unit =
+  var n = 0
+  while n < 2 do
+    if n == 0 then
+      val t = "zero"
+      print(t)
+    else
+      val t = "one"
+      print(t)
+    n = n + 1
+  print("\n")

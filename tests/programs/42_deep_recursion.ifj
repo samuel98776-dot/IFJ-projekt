@@ -1,0 +1,27 @@
+import ifj26.*
+
+def fib(n: Int): Int =
+  if n < 2 then
+    return n
+  else
+    return fib(n - 1) + fib(n - 2)
+
+def sumTo(n: Int): Int =
+  val here = n
+  if n == 0 then
+    return 0
+  else
+    return here + sumTo(n - 1)
+
+def countdown(n: Int): Unit =
+  if n > 0 then
+    print(n)
+    countdown(n - 1)
+
+@main def run(): Unit =
+  print(fib(20))
+  print("\n")
+  print(sumTo(100))
+  print("\n")
+  countdown(5)
+  print("\n")

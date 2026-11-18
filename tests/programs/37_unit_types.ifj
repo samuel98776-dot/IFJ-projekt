@@ -1,0 +1,13 @@
+import ifj26.*
+
+def take(u: Unit) = 5
+
+def nothing() =
+  print("x")
+
+@main def run(): Unit =
+  val u: Unit = ()
+  print(take(u))
+  val r = nothing()
+  print(r)
+  print("\n")

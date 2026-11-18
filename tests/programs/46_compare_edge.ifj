@@ -1,0 +1,21 @@
+import ifj26.*
+
+@main def run(): Unit =
+  print(2 <= 2.0)
+  print("\n")
+  print(3 >= 3)
+  print("\n")
+  print("abc" == "abc")
+  print("\n")
+  print("a" != "b")
+  print("\n")
+  print("B" < "a")
+  print("\n")
+  print("ab" < "abc")
+  print("\n")
+  print(1.5 > 1)
+  print("\n")
+  print(() == ())
+  print("\n")
+  print(true != false)
+  print("\n")

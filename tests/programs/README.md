@@ -30,3 +30,7 @@ add a small program for every error code (1-7) and a few runtime errors.
 Use only the base language with BOOLTHEN and FUNEXP. For each test make
 the .ifj file, the expected exit code and the expected output."
 (+ attached the IFJ26 specification)
+
+Second set (`32_`–`52_` and the new `eN_` tests), prompt:
+"Make more tests for edge cases that the first set does not cover: unusual literals and whitespace, expressions over more lines in parentheses, wrong indentation and syntax, return value rules, Unit as a type, argument order, deep recursion and nested loops, and more
+error cases. Same format as before." (+ attached the IFJ26 specification and the first set of tests)
