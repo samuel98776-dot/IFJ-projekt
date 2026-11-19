@@ -95,7 +95,13 @@ typedef enum {
 
 typedef struct scanner scanner_t;
 
-// prompt ktory vygeneroval tuto strukturu doplnit
+// AI: vygenerovala strukturu tokenu (typ, union s hodnotou, riadok a stlpec).
+// Prompt: „Navrhni v C štruktúru token_t pre scanner jazyka IFJ26.
+// Má obsahovať typ tokenu (enum TokenType), hodnotu literálu podľa špecifikácie
+// (priložený screenshot)
+// (Int ako 32-bitové celé číslo, Double, reťazec pre identifikátory a reťazcové
+// literály) a riadok a stĺpec začiatku tokenu kvôli chybovým hláseniam.
+// Hodnota má byť v unione, lebo token nesie vždy iba jeden typ hodnoty.“
 typedef struct {
   TokenType type; // druh tokenu
   union {
@@ -112,7 +118,8 @@ scanner_t *scanner_create(FILE *input); // vytvorí scanner nad vstupom, pri
                                         // zlyhaní alokácie vráti NULL
 
 // Pri lexikalnej chybe ukonči program rovno s kodom 1 cez error_exit z error.h
-token_t get_next_token(scanner_t *s); // vráti ďalší token; reťazec v tokene vlastní príjemca
+token_t get_next_token(
+    scanner_t *s); // vráti ďalší token; reťazec v tokene vlastní príjemca
 
 void token_free(token_t *t); // uvoľní reťazec, ak ho daný typ tokenu má, pri
                              // ostatných nerobí nič
