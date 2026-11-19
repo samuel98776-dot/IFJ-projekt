@@ -285,6 +285,25 @@ static token_t read_interp_part(scanner_t *s) {
   }
 }
 
+static void read_word(dstring_t *ds, int c, scanner_t *s) {
+  while (c == '_' || isalnum(c)) {
+    if (!dstring_append(ds, c))
+      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+    c = read_char(s);
+  }
+  return_char(c, s);
+}
+
+static void skip_after_block_comment(scanner_t *s, bool multiline) {
+  int c = read_char(s);
+  while (c == ' ' || c == '\t')
+    c = read_char(s);
+  if (multiline && c != '\n' && c != EOF && c != '/')
+    error_exit(ERR_SYNTAX, s->line,
+               "za viacriadkovym komentarom nesmu byt dalsie tokeny");
+  return_char(c, s);
+}
+
 token_t get_next_token(scanner_t *s) {
   token_t tok = {0};
   dstring_t ds;
@@ -305,12 +324,7 @@ token_t get_next_token(scanner_t *s) {
       error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
     c = read_char(s);
 
-    do {
-      if (!dstring_append(&ds, c))
-        error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
-      c = read_char(s);
-    } while (c == '_' || isalnum(c));
-    return_char(c, s);
+    read_word(&ds, c, s);
 
     s->interp_state = INTERP_PART_NEXT;
     tok.type = TOK_IDENTIFIER;
@@ -361,21 +375,11 @@ token_t get_next_token(scanner_t *s) {
             saw_tab = false;
           }
         } else if (n == '*') {
-          if (skip_block_comment(s, s->line)) {
-            c = read_char(s);
-            while (c == ' ' || c == '\t')
-              c = read_char(s);
-            if (c != '\n' && c != EOF && c != '/')
-              error_exit(ERR_SYNTAX, s->line,
-                         "za viacriadkovym komentarom nesmu byt dalsie tokeny");
-            return_char(c, s);
+          bool multiline = skip_block_comment(s, s->line);
+          skip_after_block_comment(s, multiline);
+          if (multiline) {
             space_counter = 0;
             saw_tab = false;
-          } else {
-            c = read_char(s);
-            while (c == ' ' || c == '\t')
-              c = read_char(s);
-            return_char(c, s);
           }
         } else
           error_exit(ERR_SYNTAX, s->line, "riadok nesmie zacinat operatorom");
@@ -476,12 +480,7 @@ token_t get_next_token(scanner_t *s) {
     if (!dstring_init(&ds))
       error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
 
-    do {
-      if (!dstring_append(&ds, c))
-        error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
-      c = read_char(s);
-    } while (c == '_' || isalnum(c));
-    return_char(c, s);
+    read_word(&ds, c, s);
 
     if (ds.length == 1 && ds.data[0] == '_') {
       dstring_free(&ds);
@@ -613,22 +612,11 @@ token_t get_next_token(scanner_t *s) {
         } else if (c == '/') {
           int n = read_char(s);
           if (n == '*') {
-            if (skip_block_comment(s, s->line)) {
-              c = read_char(s);
-              while (c == ' ' || c == '\t')
-                c = read_char(s);
-              if (c != '\n' && c != EOF && c != '/')
-                error_exit(
-                    ERR_SYNTAX, s->line,
-                    "za viacriadkovym komentarom nesmu byt dalsie tokeny");
-              return_char(c, s);
+            bool multiline = skip_block_comment(s, s->line);
+            skip_after_block_comment(s, multiline);
+            if (multiline) {
               space_counter = 0;
               saw_tab = false;
-            } else {
-              c = read_char(s);
-              while (c == ' ' || c == '\t')
-                c = read_char(s);
-              return_char(c, s);
             }
           }
 
@@ -715,20 +703,9 @@ token_t get_next_token(scanner_t *s) {
     }
 
     else if (n == '*') {
-      bool had_newline = skip_block_comment(s, tok.line);
-      if (!had_newline) {
-        return get_next_token(s);
-      } else {
-        c = read_char(s);
-        while (c == ' ' || c == '\t')
-          c = read_char(s);
-        if (c == '\n' || c == EOF || c == '/') {
-          return_char(c, s);
-          return get_next_token(s);
-        } else
-          error_exit(ERR_SYNTAX, s->line,
-                     "za viacriadkovym komentarom nesmu byt dalsie tokeny");
-      }
+      bool multiline = skip_block_comment(s, tok.line);
+      skip_after_block_comment(s, multiline);
+      return get_next_token(s);
     }
 
     else {
@@ -886,12 +863,7 @@ token_t get_next_token(scanner_t *s) {
       error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
 
     c = read_char(s);
-    while (c == '_' || isalnum(c)) {
-      if (!dstring_append(&ds, c))
-        error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
-      c = read_char(s);
-    }
-    return_char(c, s);
+    read_word(&ds, c, s);
 
     if (strcmp(ds.data, "main") != 0)
       error_exit(ERR_LEXICAL, tok.line, "za '@' musi nasledovat main");
