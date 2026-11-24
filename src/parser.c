@@ -169,7 +169,7 @@ static void optional_eol(void) {
  * <koniec-parametrov> -> <parameter> <dalsie-parametre>
  * <koniec-parametrov> -> eps
  * @param params array of parameters, new ones are added to end
- * @param count  number of parameters i array
+ * @param count  number of parameters in the array
  */
 static void parameters(Param **params, size_t *count) {
 
@@ -198,8 +198,12 @@ static void parameters(Param **params, size_t *count) {
       if (token.type != TOK_COMMA) {
         break;
       } else {
+        size_t comma_line = token.line;
         advance();
         if (token.type == TOK_R_PTHESIS) {
+          if(token.line == comma_line){
+            error_exit(ERR_SYNTAX, (int)token.line,"za koncovou ciarkou musi byt novy riadok");
+          }
           break;
         }
       }

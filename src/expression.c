@@ -442,13 +442,13 @@ static Node *psa_parse(scanner_t *scanner, token_t *current, token_t *first,
       } else if (strcmp(tok->value.string, "floor") == 0) {
         builtin = "$floor";
       } else {
-        error_exit(ERR_SYNTAX, tok->line, "Unknown member '%s'",
+        error_exit(ERR_SEM_UNDEFINED, tok->line, "Unknown member '%s'",
                    tok->value.string);
       }
 
       // the operand becomes the argument, e.g. x -> toInt(x)
       item->node = make_call1(builtin, item->node, line);
-
+      item->node->data.call.arg_list_count = 0; // member: written without ()
       tok = advance(scanner, tok, current); // skip the member name
       continue; // another '.' may follow: x.floor.toInt
     }
@@ -570,26 +570,33 @@ static Node *parse_call(scanner_t *scanner, token_t *current, const char *name,
   Node *call = ast_new_call(name);
   call->line = line;
 
-  // one pass of the loop is one argument list , e.g. add(1)(2,3) has two 
+  // one pass of the loop is one argument list, e.g. add(1)(2,3) has two
   do {
     // skip "("
     advance(scanner, current, current);
     size_t count = 0; // number of arguments in this list
 
     // arguments separated by ',' ended by ')', an empty list is foo()
-    if(current->type != TOK_R_PTHESIS) {
-      while(true) {
+    if (current->type != TOK_R_PTHESIS) {
+      while (true) {
         Node *arg = psa_parse(scanner, current, NULL, true);
         node_list_append(&call->data.call.args, arg);
         count++;
 
-        if(current->type == TOK_COMMA) {
+        if (current->type == TOK_COMMA) {
+          size_t comma_line = current->line;
           advance(scanner, current, current); // next argument
-        }
-        else if (current->type == TOK_R_PTHESIS) {
+          // trailing comma: allowed only if ')' is on a later line
+          if (current->type == TOK_R_PTHESIS) {
+            if (current->line == comma_line) {
+              error_exit(ERR_SYNTAX, current->line,
+                         "Trailing comma must be followed by a new line");
+            }
+            break;
+          }
+        } else if (current->type == TOK_R_PTHESIS) {
           break; // end of the list, ')' is skipped below
-        }
-        else {
+        } else {
           error_exit(ERR_SYNTAX, current->line, "Expected ',' or ')' in call");
         }
       }
@@ -601,7 +608,7 @@ static Node *parse_call(scanner_t *scanner, token_t *current, const char *name,
     // remember the size of the list
     size_t n = call->data.call.arg_list_count;
     call->data.call.arg_list_sizes = error_realloc(
-      call->data.call.arg_list_sizes, (n+1) * sizeof(size_t));
+        call->data.call.arg_list_sizes, (n + 1) * sizeof(size_t));
     call->data.call.arg_list_sizes[n] = count;
     call->data.call.arg_list_count = n + 1;
 

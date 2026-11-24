@@ -184,8 +184,8 @@ void ast_free(Node *node) {
   case NODE_FUNC_DEF:
     for (size_t i = 0; i < node->data.func_def.param_count; i++) {
       free(node->data.func_def.params[i].name);
-      free(node->data.func_def.list_sizes);
     }
+    free(node->data.func_def.list_sizes);
     free(node->data.func_def.params);
     free(node->data.func_def.name);
     ast_free(node->data.func_def.body);
