@@ -217,7 +217,9 @@ static void parameters(Param **params, size_t *count) {
  * @brief Reads the body of a function
  *
  * <telo-funkcie> -> TOK_EOL <blok>
- * <telo-funkcie> -> <vyraz> TOK_EOL
+ * <telo-funkcie> -> <vyraz> <volitelna-bodkociarka> TOK_EOL
+ * <volitelna-bodkociarka> -> TOK_SEMICOLON
+ * <volitelna-bodkociarka> -> eps
  * @return block, or expression for a one-line body
  */
 static Node *fnc_body(void) {
@@ -227,6 +229,10 @@ static Node *fnc_body(void) {
     return block();
   }
   Node *body = expression();
+  // like a statement, a one-line body may end with ';'
+  if (token.type == TOK_SEMICOLON) {
+    advance();
+  }
   expected_type(TOK_EOL, "Koniec riadku za telom funkcie");
   return body;
 }
@@ -284,8 +290,10 @@ static void statement(Node *block_) {
  * @brief Reads one line of simple statements separated by ';'
  *
  * <jednoduchy-riadok> -> <jednoduchy-prikaz> <dalsie-na-riadku> TOK_EOL
- * <dalsie-na-riadku>  -> TOK_SEMICOLON <jednoduchy-prikaz> <dalsie-na-riadku>
+ * <dalsie-na-riadku>  -> TOK_SEMICOLON <za-bodkociarkou>
  * <dalsie-na-riadku>  -> eps
+ * <za-bodkociarkou>   -> <jednoduchy-prikaz> <dalsie-na-riadku>
+ * <za-bodkociarkou>   -> eps
  * @param block_ block we add the statements to
  */
 static void simple_line(Node *block_) {
@@ -293,6 +301,10 @@ static void simple_line(Node *block_) {
   node_list_append(&block_->data.block.statements, simple_statement());
   while (token.type == TOK_SEMICOLON) {
     advance();
+    // ';' at the end of the line only ends the last statement
+    if (token.type == TOK_EOL) {
+      break;
+    }
     node_list_append(&block_->data.block.statements, simple_statement());
   }
   expected_type(TOK_EOL, "koniec riadku");
