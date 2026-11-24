@@ -654,7 +654,13 @@ static DataType check_expression(Node *expr) {
       error_exit(ERR_SEM_UNDEFINED, (int)expr->line,
                  "funkcia '%s' nie je definovana", expr->data.call.name);
     }
-    check_arg_lists(expr, fs);
+    // VALMEM member x.toInt: a built-in call without an argument list
+    bool is_member = fs->def == NULL &&
+                     expr->data.call.arg_list_count == 0 &&
+                     expr->data.call.args.count == 1;
+    if (!is_member) {
+      check_arg_lists(expr, fs);
+    }
     size_t arg_count = expr->data.call.args.count;
     if (arg_count != fs->param_count) {
       error_exit(ERR_SEM_ARGUMENTS, (int)expr->line,
@@ -664,7 +670,14 @@ static DataType check_expression(Node *expr) {
     for (size_t i = 0; i < arg_count; i++) {
       DataType arg_type = check_expression(expr->data.call.args.items[i]);
       DataType param_type = fs->params[i].type;
-      if (param_type != TYPE_ANY && !type_compatible(param_type, arg_type)) {
+      if (is_member) {
+        // the value before '.' must have exactly the member's type
+        if (param_type != TYPE_ANY && arg_type != param_type) {
+          error_exit(ERR_SEM_TYPE, (int)expr->line,
+                     "clen '%s' nie je pre hodnotu tohto typu",
+                     expr->data.call.name);
+        }
+      } else if (param_type != TYPE_ANY && !type_compatible(param_type, arg_type)) {
         error_exit(ERR_SEM_ARGUMENTS, (int)expr->line,
                    "%zu. argument funkcie '%s' ma zly typ", i + 1,
                    expr->data.call.name);
