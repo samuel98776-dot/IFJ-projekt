@@ -13,33 +13,37 @@
 #include <stdlib.h>
 #include <string.h>
 
+/** Position of the scanner inside an interpolated string s"...". */
 typedef enum {
-  INTERP_NONE,
-  INTERP_PART_NEXT,
-  INTERP_ID_NEXT,
-  INTERP_EXPR,
-  INTERP_END_NEXT,
+  INTERP_NONE,      /**< not inside an interpolated string */
+  INTERP_PART_NEXT, /**< next token is a text part */
+  INTERP_ID_NEXT,   /**< next token is the identifier after $ */
+  INTERP_EXPR,      /**< inside ${ }, normal tokens until } */
+  INTERP_END_NEXT,  /**< string is closed, next token is TOK_INTERP_END */
 } InterpState;
 
 struct scanner {
   FILE *file;
-  size_t line;
+  size_t line;            /**< current position in the input, from 1 */
   size_t column;
-  size_t previous_column;
+  size_t previous_column; /**< column before the last read, return_char uses
+                               it to undo a '\n' */
 
-  size_t *indent_stack;
-  size_t indent_size;
+  size_t *indent_stack;   /**< indentation levels, the bottom one is 0 */
+  size_t indent_size;     /**< number of levels on the stack */
   size_t indent_capacity;
-  size_t pending_dedents;
-  bool at_line_start;
-  bool pending_dot;
+  size_t pending_dedents; /**< DEDENT tokens still to be returned */
+  bool at_line_start;     /**< next token starts a new line */
+  bool pending_dot;       /**< DOT read after a number, returned next */
 
   InterpState interp_state;
-  bool interp_multiline;
+  bool interp_multiline; /**< interpolated string is s"""...""" */
 
-  size_t bracket_depth;
+  size_t bracket_depth; /**< open ( and [, a newline inside them does not
+                             end the line */
 };
 
+/** Keyword and its token type. */
 typedef struct {
   const char *word;
   TokenType type;
@@ -53,7 +57,7 @@ typedef struct {
 // zodpovedajúcemu tokenu z môjho enumu TokenType."
 
 static const keyword_t KEYWORDS[] = {
-    /* základné zadanie (špecifikácia 1.1) */
+    /* basic assignment (specification 1.1) */
     {"def", TOK_DEF},
     {"do", TOK_DO},
     {"Double", TOK_DOUBLE},
@@ -68,7 +72,7 @@ static const keyword_t KEYWORDS[] = {
     {"val", TOK_VAL},
     {"var", TOK_VAR},
     {"while", TOK_WHILE},
-    /* rozšírenia (špecifikácia 1.1) */
+    /* extensions (specification 1.1) */
     {"Boolean", TOK_BOOLEAN},
     {"case", TOK_CASE},
     {"class", TOK_CLASS},
@@ -77,11 +81,12 @@ static const keyword_t KEYWORDS[] = {
     {"List", TOK_LIST},
     {"match", TOK_MATCH},
     {"type", TOK_TYPE},
-    /* booleovské literály (BOOLTHEN, 5.2) */
+    /* boolean literals (BOOLTHEN, 5.2) */
     {"true", TOK_TRUE},
     {"false", TOK_FALSE},
 };
 
+/* The indentation stack starts with level 0 and room for 8 levels. */
 scanner_t *scanner_create(FILE *input) {
   scanner_t *s = malloc(sizeof(struct scanner));
   if (s == NULL)
@@ -116,6 +121,7 @@ void scanner_destroy(scanner_t *s) {
   free(s);
 }
 
+/* Only these types own a string in value. */
 void token_free(token_t *t) {
   if (t == NULL)
     return;
@@ -126,6 +132,7 @@ void token_free(token_t *t) {
   }
 }
 
+/* Reads one character and updates line and column. */
 static int read_char(scanner_t *s) {
   int sign = fgetc(s->file);
   if (sign == EOF)
@@ -139,6 +146,8 @@ static int read_char(scanner_t *s) {
   return sign;
 }
 
+/* Puts a character back to the input. Only one character can be returned
+ * before the next read, ungetc and previous_column keep just one. */
 static void return_char(int sign, scanner_t *s) {
   if (sign == EOF)
     return;
@@ -150,6 +159,8 @@ static void return_char(int sign, scanner_t *s) {
     s->column--;
 }
 
+/* Reads digits starting with c into ds, '_' between two digits is skipped.
+ * Returns the first character after the digits, it is not put back. */
 static int read_digits(scanner_t *s, dstring_t *ds, int c, size_t line) {
   while (isdigit(c) || c == '_') {
     if (c == '_') {
@@ -167,6 +178,8 @@ static int read_digits(scanner_t *s, dstring_t *ds, int c, size_t line) {
   return (c);
 }
 
+/* Skips a block comment after its opening, nested comments are counted with
+ * depth. Returns true if the comment contained a newline. */
 static bool skip_block_comment(scanner_t *s, size_t line) {
   size_t depth = 1;
   bool had_newline = false;
@@ -194,6 +207,7 @@ static bool skip_block_comment(scanner_t *s, size_t line) {
   return had_newline;
 }
 
+/* Reads the character after a backslash and appends what it stands for. */
 static void read_escape(scanner_t *s, dstring_t *ds, size_t line) {
   int c = read_char(s);
   switch (c) {
@@ -218,6 +232,8 @@ static void read_escape(scanner_t *s, dstring_t *ds, size_t line) {
   }
 }
 
+/* Reads a text part of an interpolated string until $name, ${ or the end of
+ * the string, and sets interp_state to the token that comes next. */
 static token_t read_interp_part(scanner_t *s) {
   token_t tok = {0};
   dstring_t ds;
@@ -237,6 +253,7 @@ static token_t read_interp_part(scanner_t *s) {
       dstring_free(&ds);
       error_exit(ERR_LEXICAL, tok.line, "neukonceny retazec");
     } else if (c == '"') {
+      // end of the string; inside """ a single " or "" is just text
       if (!s->interp_multiline) {
         s->interp_state = INTERP_END_NEXT;
         tok.value.string = dstring_take(&ds);
@@ -260,6 +277,7 @@ static token_t read_interp_part(scanner_t *s) {
       }
     } else if (c == '$') {
       int n = read_char(s);
+      // $$ is a literal $, ${ starts an expression, $name an identifier
       if (n == '$')
         dstring_append(&ds, n);
       else if (n == '{') {
@@ -268,6 +286,7 @@ static token_t read_interp_part(scanner_t *s) {
         return tok;
 
       } else if (isalpha(n) || n == '_') {
+        // the identifier is read by the next call
         return_char(n, s);
         s->interp_state = INTERP_ID_NEXT;
         tok.value.string = dstring_take(&ds);
@@ -277,6 +296,7 @@ static token_t read_interp_part(scanner_t *s) {
         error_exit(ERR_LEXICAL, tok.line,
                    "za $ musi nasledovat identifikator, { alebo $");
       }
+      // escape sequences only in single-line strings, """ is raw text
     } else if (c == '\\' && !s->interp_multiline) {
       read_escape(s, &ds, tok.line);
     } else {
@@ -285,6 +305,7 @@ static token_t read_interp_part(scanner_t *s) {
   }
 }
 
+/* Reads letters, digits and '_' starting with c into ds. */
 static void read_word(dstring_t *ds, int c, scanner_t *s) {
   while (c == '_' || isalnum(c)) {
     if (!dstring_append(ds, c))
@@ -294,6 +315,8 @@ static void read_word(dstring_t *ds, int c, scanner_t *s) {
   return_char(c, s);
 }
 
+/* After a multiline block comment only spaces, another comment or the end of
+ * the line may follow on its last line. */
 static void skip_after_block_comment(scanner_t *s, bool multiline) {
   int c = read_char(s);
   while (c == ' ' || c == '\t')
@@ -304,6 +327,8 @@ static void skip_after_block_comment(scanner_t *s, bool multiline) {
   return_char(c, s);
 }
 
+/* Order: tokens of an interpolated string, pending DEDENT and DOT tokens,
+ * indentation at the start of a line, then one token from the input. */
 token_t get_next_token(scanner_t *s) {
   token_t tok = {0};
   dstring_t ds;
@@ -313,6 +338,7 @@ token_t get_next_token(scanner_t *s) {
   bool saw_tab = false;
   bool is_double = false;
 
+  // inside an interpolated string the state decides the next token
   switch (s->interp_state) {
   case INTERP_PART_NEXT:
     return read_interp_part(s);
@@ -343,6 +369,7 @@ token_t get_next_token(scanner_t *s) {
     break;
   }
 
+  // when more levels end at once, one DEDENT is returned per call
   if (s->pending_dedents > 0) {
     s->pending_dedents--;
     tok.type = TOK_DEDENT;
@@ -350,6 +377,7 @@ token_t get_next_token(scanner_t *s) {
     return tok;
   }
 
+  // '.' after a whole number was already read (see the number part)
   if (s->pending_dot) {
     s->pending_dot = false;
     tok.type = TOK_DOT;
@@ -357,6 +385,8 @@ token_t get_next_token(scanner_t *s) {
     return tok;
   }
 
+  // Start of a line: skip empty lines and comment lines, count the spaces of
+  // the first real line and compare them with the indentation stack.
   if (s->at_line_start) {
     c = read_char(s);
     while (c == ' ' || c == '\t' || c == '\n' || c == '/') {
@@ -394,7 +424,9 @@ token_t get_next_token(scanner_t *s) {
 
     if (c != EOF) {
       s->at_line_start = false;
+      // same indentation returns no token, the line continues below
       top = s->indent_stack[s->indent_size - 1];
+      // deeper indentation: push the new level and return INDENT
       if (space_counter > top) {
         if (s->indent_size == s->indent_capacity) {
           size_t *helper_stack = realloc(
@@ -413,6 +445,8 @@ token_t get_next_token(scanner_t *s) {
       }
 
       else if (space_counter < top) {
+        // pop the deeper levels, the line has to match one of the remaining
+        // levels exactly; first DEDENT now, the rest in the next calls
         while (s->indent_stack[s->indent_size - 1] > space_counter) {
           s->indent_size--;
           s->pending_dedents++;
@@ -428,6 +462,7 @@ token_t get_next_token(scanner_t *s) {
     }
 
     else {
+      // end of input closes all open indentation levels
       if (s->indent_size > 1) {
         s->pending_dedents = s->indent_size - 1;
         s->indent_size = 1;
@@ -438,14 +473,17 @@ token_t get_next_token(scanner_t *s) {
       }
     }
   }
+  // skip spaces, the token starts at the first other character
   do {
     tok.line = s->line;
     tok.column = s->column;
     c = read_char(s);
   } while (c == ' ' || c == '\t');
 
-  /* identifikátor, _ alebo kľúčové slovo */
+  /* identifier, _ or keyword */
   if (isalpha(c) || c == '_') {
+    // s" starts an interpolated string, s""" a multiline one, s"" is an
+    // empty string literal
     if (c == 's') {
       int n = read_char(s);
       if (n == '"') {
@@ -501,6 +539,7 @@ token_t get_next_token(scanner_t *s) {
     return tok;
   }
 
+  // a number may also start with a dot, e.g. .5
   bool leading_dot = false;
   if (c == '.') {
     int n = read_char(s);
@@ -514,6 +553,7 @@ token_t get_next_token(scanner_t *s) {
     if (!dstring_init(&ds))
       error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
 
+    // 0 can not be followed by another digit
     if (c == '0') {
       int n = read_char(s);
 
@@ -527,6 +567,7 @@ token_t get_next_token(scanner_t *s) {
 
     c = read_digits(s, &ds, c, tok.line);
 
+    // with a leading dot read_digits reads nothing and returns the '.'
     if (c == '.') {
       int n = read_char(s);
       if (isdigit(n)) {
@@ -535,6 +576,8 @@ token_t get_next_token(scanner_t *s) {
         c = n;
         c = read_digits(s, &ds, c, tok.line);
       } else {
+        // '.' is not followed by a digit, so it is a separate DOT token;
+        // n was already put back, so DOT is returned by the next call
         return_char(n, s);
         s->pending_dot = true;
         tok.type = TOK_WHOLE_NUM;
@@ -544,6 +587,7 @@ token_t get_next_token(scanner_t *s) {
       }
     }
 
+    // exponent with an optional sign
     if (c == 'e' || c == 'E') {
       is_double = true;
       dstring_append(&ds, c);
@@ -559,6 +603,7 @@ token_t get_next_token(scanner_t *s) {
         c = read_digits(s, &ds, c, tok.line);
     }
 
+    // suffix d makes the number a Double, it is not part of the value
     if (c == 'd' || c == 'D') {
       is_double = true;
       c = read_char(s);
@@ -588,6 +633,7 @@ token_t get_next_token(scanner_t *s) {
     if (s->interp_state == INTERP_EXPR)
       error_exit(ERR_LEXICAL, tok.line, "neukonceny retazec");
 
+    // the last line has no '\n', end it with EOL first
     if (!s->at_line_start) {
       s->at_line_start = true;
       tok.type = TOK_EOL;
@@ -601,6 +647,8 @@ token_t get_next_token(scanner_t *s) {
     if (s->interp_state == INTERP_EXPR)
       error_exit(ERR_LEXICAL, tok.line, "neukonceny retazec");
 
+    // Inside ( or [ the newline does not end the line. Skip empty and comment
+    // lines, the next line has to be indented more than the current level.
     if (s->bracket_depth > 0) {
       c = read_char(s);
       while (c == ' ' || c == '\t' || c == '\n' || c == '/') {
@@ -647,10 +695,12 @@ token_t get_next_token(scanner_t *s) {
         error_exit(ERR_SYNTAX, s->line,
                    "pokracovaci riadok musi byt odsadeny viac");
 
+      // the loop stopped on a '/' that is not a comment, so it is division
       if (c == '/') {
         tok.type = TOK_DIVIDE;
         return tok;
       }
+      // continue with the first token of the next line
       return get_next_token(s);
     }
     tok.type = TOK_EOL;
@@ -658,6 +708,7 @@ token_t get_next_token(scanner_t *s) {
     return tok;
   }
 
+  // brackets are counted because of the line continuation
   case '(':
     tok.type = TOK_L_PTHESIS;
     s->bracket_depth++;
@@ -698,6 +749,7 @@ token_t get_next_token(scanner_t *s) {
       while (c != '\n' && c != EOF) {
         c = read_char(s);
       }
+      // the '\n' is put back, so the line still ends with EOL
       return_char(c, s);
       return get_next_token(s);
     }
@@ -723,6 +775,7 @@ token_t get_next_token(scanner_t *s) {
     if (c == '"') {
       int n = read_char(s);
       if (n == '"') {
+        // """ multiline string: raw text until """, no escape sequences
         while (1) {
           c = read_char(s);
           if (c == EOF) {
@@ -748,6 +801,7 @@ token_t get_next_token(scanner_t *s) {
         tok.value.string = dstring_take(&ds);
         return tok;
       } else {
+        // "" is an empty string
         return_char(n, s);
         tok.type = TOK_STRING_LIT;
         tok.value.string = dstring_take(&ds);
@@ -756,6 +810,7 @@ token_t get_next_token(scanner_t *s) {
     } else
       return_char(c, s);
 
+    // single-line string with escape sequences
     while (1) {
       c = read_char(s);
       if (c == '"')
@@ -874,6 +929,7 @@ token_t get_next_token(scanner_t *s) {
   }
 
   case '}': {
+    // } ends the ${ } expression, the text of the string continues
     if (s->interp_state == INTERP_EXPR) {
       s->interp_state = INTERP_PART_NEXT;
       return get_next_token(s);
