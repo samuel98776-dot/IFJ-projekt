@@ -11,23 +11,28 @@
 #include <stdlib.h>
 #include <string.h>
 
+/** Initial number of slots (a prime spreads the keys better). */
 static const size_t Default_Capacity = 53;
+/** Load factor above which the table doubles its capacity. */
 static const float Max_Load = 0.7;
 
+/** State of one slot; there is no delete, so no deleted state is needed. */
 typedef enum { HT_EMPTY, HT_TAKEN } Slot_State;
 
+/** One slot of the table. */
 typedef struct HT_Slot {
   Slot_State state;
-  char *key;
-  void *value;
+  char *key;   /**< own copy of the key */
+  void *value; /**< value owned by the caller */
 } Slot;
 
 struct Hashtable {
-  Slot *slots;
-  size_t capacity;
-  size_t num_of_taken;
+  Slot *slots;         /**< array of capacity slots */
+  size_t capacity;     /**< number of slots */
+  size_t num_of_taken; /**< number of inserted keys */
 };
 
+/* Polynomial hash with base 31, overflow of size_t is intended. */
 static size_t hash_key(const char *key) {
   int i = 0;
   size_t value = 0;
@@ -38,6 +43,8 @@ static size_t hash_key(const char *key) {
   return value;
 }
 
+/* Linear probing from the hash index. Returns the slot with the key, or the
+ * first empty slot where it can be inserted, or capacity if neither exists. */
 static size_t slot_finder(const Htable *t, const char *key) {
   size_t start_index = hash_key(key) % t->capacity;
   size_t i = 0;
@@ -53,6 +60,7 @@ static size_t slot_finder(const Htable *t, const char *key) {
   return t->capacity;
 }
 
+/* memset makes every slot HT_EMPTY with NULL key and value. */
 Htable *hashtable_create(void) {
   Htable *t = error_malloc(sizeof(struct Hashtable));
 
@@ -65,6 +73,7 @@ Htable *hashtable_create(void) {
   return t;
 }
 
+/* Empty slots have NULL key and value, so they can be freed too. */
 void hashtable_destroy(Htable *t, void (*free_value)(void *)) {
   if (t == NULL)
     return;
@@ -79,7 +88,6 @@ void hashtable_destroy(Htable *t, void (*free_value)(void *)) {
   free(t);
 }
 
-// treba sa dohodnut ako riesit prazdnu tabulku (keby prisiel NULL)
 size_t hashtable_count(const Htable *t) { return t->num_of_taken; }
 
 void *hashtable_search(const Htable *t, const char *key) {
@@ -94,6 +102,8 @@ void *hashtable_search(const Htable *t, const char *key) {
   return NULL;
 }
 
+/* Doubles the capacity and moves the slots to new indexes. Keys and values
+ * are moved, not copied, so only the old array is freed. */
 static void rehash(Htable *t) {
   size_t rehash_capacity = t->capacity * 2;
   Slot *rehash_slot;
@@ -136,6 +146,7 @@ HT_Insert_Return_Values hashtable_insert(Htable *t, const char *key,
     t->slots[sf].state = HT_TAKEN;
     t->num_of_taken++;
   }
+  // rehash keeps free slots, so slot_finder always finds one
   if (((double)t->num_of_taken / t->capacity) > Max_Load)
     rehash(t);
   return HT_INSERTED;

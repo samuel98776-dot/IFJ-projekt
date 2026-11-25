@@ -11,13 +11,14 @@
 #include <stdint.h>
 #include <stdio.h>
 
+/** @brief Types of tokens returned by the scanner */
 typedef enum {
-  // identifikátori a špecialne tokeny
-  TOK_IDENTIFIER,
-  TOK_UNDERSCORE,
-  TOK_MAIN_ANNOTATION,
+  // identifiers and special tokens
+  TOK_IDENTIFIER,      /**< name, value.string */
+  TOK_UNDERSCORE,      /**< _ */
+  TOK_MAIN_ANNOTATION, /**< @main */
 
-  // tokeny pre kľúčové slová
+  // keywords
   TOK_DEF,
   TOK_DO,
   TOK_DOUBLE,
@@ -33,7 +34,7 @@ typedef enum {
   TOK_VAR,
   TOK_WHILE,
 
-  // tokey pre kľúčové slová - rozšírenia
+  // keywords of the extensions
   TOK_BOOLEAN,
   TOK_CASE,
   TOK_CLASS,
@@ -43,56 +44,58 @@ typedef enum {
   TOK_MATCH,
   TOK_TYPE,
 
-  // tokeny Literálov
-  TOK_WHOLE_NUM,
-  TOK_DECIMAL_NUM,
-  TOK_STRING_LIT,
+  // literals
+  TOK_WHOLE_NUM,   /**< Int, value.whole_num */
+  TOK_DECIMAL_NUM, /**< Double, value.decimal_num */
+  TOK_STRING_LIT,  /**< string without quotes and escapes, value.string */
   TOK_TRUE,
   TOK_FALSE,
 
-  // tokeny pre interpolovany retazec
-  TOK_INTERP_START,
-  TOK_INTERP_PART,
-  TOK_INTERP_END,
+  // interpolated string: START (PART | IDENTIFIER | expression)* END
+  TOK_INTERP_START, /**< s" or s""" */
+  TOK_INTERP_PART,  /**< text between interpolations, value.string */
+  TOK_INTERP_END,   /**< closing " or """ */
 
-  TOK_PLUS,
-  TOK_MINUS,
-  TOK_MULTIPLY,
-  TOK_DIVIDE,
-  TOK_LESS,
-  TOK_LESSQ,
-  TOK_MORE,
-  TOK_MOREQ, // MORE OR EQUAL
-  TOK_EQUAL,
-  TOK_UNEQUAL,
+  // operators
+  TOK_PLUS,     /**< + */
+  TOK_MINUS,    /**< - */
+  TOK_MULTIPLY, /**< * */
+  TOK_DIVIDE,   /**< / */
+  TOK_LESS,     /**< < */
+  TOK_LESSQ,    /**< <= */
+  TOK_MORE,     /**< > */
+  TOK_MOREQ,    /**< >= */
+  TOK_EQUAL,    /**< == */
+  TOK_UNEQUAL,  /**< != */
 
-  // interpunkcie
-  TOK_ASSIGN,
-  TOK_COLON, // COLON - double dot
-  TOK_COMMA,
-  TOK_SEMICOLON,
-  TOK_DOT,
-  TOK_L_PTHESIS, //
-  TOK_R_PTHESIS,
+  // punctuation
+  TOK_ASSIGN,    /**< = */
+  TOK_COLON,     /**< : */
+  TOK_COMMA,     /**< , */
+  TOK_SEMICOLON, /**< ; */
+  TOK_DOT,       /**< . */
+  TOK_L_PTHESIS, /**< ( */
+  TOK_R_PTHESIS, /**< ) */
 
-  // Operatory a interpunkcia rozšírenia
-  TOK_EMARK, // !
-  TOK_AND,   //&&
-  TOK_OR,    // ||
-  TOK_LARROW,
-  TOK_RARROW,
-  TOK_PIPE,   // zjednotenie typov
-  TOK_CONCAT, // zjednotenie zoznamov
-  TOK_LBRACKET,
-  TOK_RBRACKET,
+  // operators and punctuation of the extensions
+  TOK_EMARK,    /**< ! */
+  TOK_AND,      /**< && */
+  TOK_OR,       /**< || */
+  TOK_LARROW,   /**< <- */
+  TOK_RARROW,   /**< => */
+  TOK_PIPE,     /**< | union of types */
+  TOK_CONCAT,   /**< ++ concatenation of lists */
+  TOK_LBRACKET, /**< [ */
+  TOK_RBRACKET, /**< ] */
 
-  // Riadky a koniec vstupu
-  TOK_EOL,
-  TOK_INDENT,
-  TOK_DEDENT,
-  TOK_EOF,
+  // lines and end of input
+  TOK_EOL,    /**< end of a line (not inside ( or [) */
+  TOK_INDENT, /**< line is indented more than the previous level */
+  TOK_DEDENT, /**< one indentation level ends */
+  TOK_EOF,    /**< end of input */
 } TokenType;
 
+/** Scanner state, defined in scanner.c. */
 typedef struct scanner scanner_t;
 
 // AI: vygenerovala strukturu tokenu (typ, union s hodnotou, riadok a stlpec).
@@ -102,27 +105,45 @@ typedef struct scanner scanner_t;
 // (Int ako 32-bitové celé číslo, Double, reťazec pre identifikátory a reťazcové
 // literály) a riadok a stĺpec začiatku tokenu kvôli chybovým hláseniam.
 // Hodnota má byť v unione, lebo token nesie vždy iba jeden typ hodnoty.“
+/** @brief One token with its value and position */
 typedef struct {
-  TokenType type; // druh tokenu
+  TokenType type; /**< type of the token */
   union {
-    int32_t whole_num;  // TOK_WHOLE_NUM
-    double decimal_num; // TOK_DECIMAL_NUM
-    char *string;       // TOK_IDENTIFIER, TOK_STRING_LIT, TOK_INTERP_PART
-                        // vlastní ho príjemca tokenu, ten ho aj uvoľní
+    int32_t whole_num;  /**< TOK_WHOLE_NUM */
+    double decimal_num; /**< TOK_DECIMAL_NUM */
+    char *string;       /**< TOK_IDENTIFIER, TOK_STRING_LIT, TOK_INTERP_PART;
+                             owned by the receiver of the token */
   } value;
-  size_t line;   // riadok začiatku tokenu, od 1
-  size_t column; // stĺpec začiatku tokenu, od 1
+  size_t line;   /**< line where the token starts, from 1 */
+  size_t column; /**< column where the token starts, from 1 */
 } token_t;
 
-scanner_t *scanner_create(FILE *input); // vytvorí scanner nad vstupom, pri
-                                        // zlyhaní alokácie vráti NULL
+/**
+ * @brief Creates a scanner that reads from input
+ * @param input source program
+ * @return new scanner, or NULL if allocation fails
+ */
+scanner_t *scanner_create(FILE *input);
 
-// Pri lexikalnej chybe ukonči program rovno s kodom 1 cez error_exit z error.h
-token_t get_next_token(
-    scanner_t *s); // vráti ďalší token; reťazec v tokene vlastní príjemca
+/**
+ * @brief Reads the next token
+ * @note On an error it ends the program through error_exit from error.h
+ *       (code 1 for lexical errors, 2 for wrong indentation)
+ * @param s scanner
+ * @return next token; its string is owned by the caller (see token_free)
+ */
+token_t get_next_token(scanner_t *s);
 
-void token_free(token_t *t); // uvoľní reťazec, ak ho daný typ tokenu má, pri
-                             // ostatných nerobí nič
+/**
+ * @brief Frees the string of a token if its type has one, otherwise nothing
+ * @param t token, NULL does nothing
+ */
+void token_free(token_t *t);
 
-void scanner_destroy(scanner_t *s); // uvoľní scanner, pri NULL nerobí nič
-#endif
+/**
+ * @brief Frees the scanner, the input file is not closed
+ * @param s scanner, NULL does nothing
+ */
+void scanner_destroy(scanner_t *s);
+
+#endif // SCANNER_H

@@ -8,6 +8,7 @@
 #include "dstring.h"
 #include <stdlib.h>
 
+/** Number of bytes allocated by init and by the first append after take. */
 static const size_t DSTRING_INIT_CAPACITY = 16;
 
 bool dstring_init(dstring_t *ds) {
@@ -21,6 +22,8 @@ bool dstring_init(dstring_t *ds) {
   return true;
 }
 
+/* capacity 0 means data is NULL after take or free; realloc(NULL) works like
+ * malloc. +2 makes room for the new character and the '\0'. */
 bool dstring_append(dstring_t *ds, char c) {
   char *helper_ds;
   if (ds->capacity == 0) {
@@ -43,6 +46,7 @@ bool dstring_append(dstring_t *ds, char c) {
   return true;
 }
 
+/* Ownership of data moves to the caller, so ds must not free it. */
 char *dstring_take(dstring_t *ds) {
   char *hlp_data = ds->data;
   ds->data = NULL;
