@@ -7,7 +7,6 @@
 
 #include "semantic.h"
 #include "error.h"
-#include "hashtable.h"
 #include "scanner.h"
 #include "symtable.h"
 
@@ -50,8 +49,8 @@ static Param p_substr[] = {
 static Param p_ord[] = {{"value", TYPE_STRING}, {"index", TYPE_INT}};
 static Param p_int[] = {{"code", TYPE_INT}};
 
-/** Table of all functions: name -> FuncSymbol. */
-static Htable *functions = NULL;
+/** Table of all functions, only its global scope is used. */
+static Symtable *functions = NULL;
 
 /** Records of the functions defined in the program. */
 static FuncSymbol *user_funcs = NULL;
@@ -83,24 +82,43 @@ static FuncSymbol builtins[] = {
 static const char *builtins_names[] = {
     "print",     "readLine", "readInt", "readDouble", "toStr", "toInt",
     "strLength", "subStr",   "ord",     "chr",  "readBoolean","$floor" };
+
+/**
+ * @brief Inserts a function into the function table
+ * @param name name of the function
+ * @param fs   record of the function
+ * @return false if a function with this name already exists
+ */
+static bool add_function(const char *name, FuncSymbol *fs) {
+  Symbol sym = {0};
+  sym.kind = SYM_FUNCTION;
+  sym.func = fs;
+  return symtable_insert(functions, name, sym) != NULL;
+}
+
+/**
+ * @brief Finds a function in the function table
+ * @param name name of the function
+ * @return record of the function, or NULL if it does not exist
+ */
+static FuncSymbol *find_function(const char *name) {
+  Symbol *sym = symtable_lookup(functions, name);
+  return sym != NULL ? sym->func : NULL;
+}
+
 /** @brief Puts the built-in functions into the function table */
 
 static void add_builtins(void) {
   size_t count = sizeof(builtins) / sizeof(builtins[0]);
   for (size_t idx = 0; idx < count; idx++) {
-    HT_Insert_Return_Values result =
-        hashtable_insert(functions, builtins_names[idx], &builtins[idx]);
-    if (result == HT_ALLOCATION_FAILURE) {
-      error_exit(ERR_INTERNAL, LINE_UNKNOWN,
-                 "nepodarilo sa vlozit funkciu do tabulky");
-    }
+    add_function(builtins_names[idx], &builtins[idx]);
   }
 }
 
 void semantic_free(void) {
   symtable_destroy(scopes);
   scopes = NULL;
-  hashtable_destroy(functions, NULL);
+  symtable_destroy(functions);
   functions = NULL;
   free(user_funcs);
   user_funcs = NULL;
@@ -129,15 +147,9 @@ static void register_functions(Node *root) {
     user_funcs[index].state = FUNC_UNCHECKED;
     user_funcs[index].caller = NULL;
 
-    HT_Insert_Return_Values result =
-        hashtable_insert(functions, f->data.func_def.name, &user_funcs[index]);
-    if (result == HT_KEY_ALREADY_EXISTS) {
+    if (!add_function(f->data.func_def.name, &user_funcs[index])) {
       error_exit(ERR_SEM_REDEFINITION, (int)f->line,
                  "funkcia '%s' je uz definovana", f->data.func_def.name);
-    }
-    if (result == HT_ALLOCATION_FAILURE) {
-      error_exit(ERR_INTERNAL, LINE_UNKNOWN,
-                 "nepodarilo sa vlozit funkciu do tabulky");
     }
     Param *params = f->data.func_def.params;
     size_t param_count = f->data.func_def.param_count;
@@ -186,11 +198,7 @@ static Node *check_main(Node *root) {
 }
 
 void semantic_analyze(Node *root) {
-  functions = hashtable_create();
-  if (functions == NULL) {
-    error_exit(ERR_INTERNAL, LINE_UNKNOWN,
-               "nepodarilo sa vytvorit tabulku funkcii");
-  }
+  functions = symtable_create();
   add_builtins();
   register_functions(root);
   Node *main_def = check_main(root);
@@ -256,7 +264,8 @@ static void check_function(FuncSymbol *fs) {
   for (size_t index = 0; index < fs->param_count; index++) {
     char *original = fs->params[index].name;
     char *unique = make_unique_name(original);
-    Symbol sym;
+    Symbol sym = {0};
+    sym.kind = SYM_VARIABLE;
     sym.type = fs->params[index].type;
     sym.is_mutable = false;
     sym.unique_name = unique;
@@ -390,7 +399,8 @@ static DataType check_statement(Node *statement) {
     }
     char *original = statement->data.var_def.name;
     char *unique = make_unique_name(original);
-    Symbol sym;
+    Symbol sym = {0};
+    sym.kind = SYM_VARIABLE;
     sym.type = statement->data.var_def.declared_type;
     sym.is_mutable = statement->data.var_def.is_mutable;
     sym.unique_name = unique;
@@ -538,7 +548,7 @@ static DataType check_expression(Node *expr) {
   case NODE_VAR: {
     Symbol *sym = symtable_lookup(scopes, expr->data.var.name);
     if (sym == NULL) {
-      if(hashtable_search(functions, expr->data.var.name) != NULL){
+      if (find_function(expr->data.var.name) != NULL) {
         Node *call = ast_new_call(expr->data.var.name);
         call->line = expr->line;
         free(expr->data.var.name);
@@ -649,7 +659,7 @@ static DataType check_expression(Node *expr) {
     break;
   }
   case NODE_CALL: {
-    FuncSymbol *fs = hashtable_search(functions, expr->data.call.name);
+    FuncSymbol *fs = find_function(expr->data.call.name);
     if (fs == NULL) {
       error_exit(ERR_SEM_UNDEFINED, (int)expr->line,
                  "funkcia '%s' nie je definovana", expr->data.call.name);
