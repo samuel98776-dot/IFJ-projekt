@@ -11,10 +11,10 @@
 
 #include "ast.h"
 
-/** // TODO dokoncit komentar ->
+/**
  * @brief Generates IFJcode26 code of the whole program
  *
- * Expressions are evaluated on the data stack of the interpeeter
+ * Expressions are evaluated on the data stack of the interpreter
  * Arguments of a function call are passed on the data stack and the function
  * leaves its return value there.
  *
