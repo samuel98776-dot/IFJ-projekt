@@ -15,7 +15,6 @@
 #include "scanner.h"
 #include "semantic.h"
 
-
 #include <stdio.h>
 
 static scanner_t *scanner = NULL;
