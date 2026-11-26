@@ -4,6 +4,7 @@
 //
 // Authors:
 //   Matej Nunhardt (xnunham00)
+//   Jakub Jastrabík (xjastrj00)
 
 #include "expression.h"
 #include "error.h"
@@ -38,7 +39,7 @@ typedef enum {
   PSA_UNARY, // - (unary) !
   PSA_LPAR,  // (
   PSA_RPAR,  // )
-  PSA_ID,    // operand: identifier, literal, function call or ()
+  PSA_ID,    // operand: identifier, literal, function call, () or s"..."
   PSA_END,   // $, end of the expression (any other token)
   PSA_COUNT  // number of symbols, size of the table
 } PsaSymbol;
@@ -349,12 +350,14 @@ static Node *make_operand(const token_t *tok) {
 
 /**
  * @brief Creates a call of a built-in function with one argument
- * 
+ *
  * Used where a call is made from another syntax: x.toInt -> toInt(x)
  * (VALMEM) and ${e} -> toStr(e) (INTERPOLATEDS). The call has one argument
- * list with one argument, like an ordinary call f(x).
- * 
- * @paragraph name Function name, copied into the node
+ * list with one argument, like an ordinary call f(x). For a member (VALMEM)
+ * the caller sets arg_list_count to 0, because a member is written without
+ * parentheses.
+ *
+ * @param name Function name, copied into the node
  * @param arg Argument, the call takes the ownership of it
  * @param line Line of the call
  * @return New call node
@@ -368,6 +371,7 @@ static Node *make_call1(const char *name, Node *arg, size_t line) {
   call->data.call.arg_list_count = 1;
   return call;
 }
+
 /**
  * @brief Frees the processed token and moves to the next one
  *
@@ -388,13 +392,18 @@ static token_t *advance(scanner_t *scanner, token_t *tok, token_t *current) {
   return current;
 }
 
-// forward declaration, both functions are defined below psa_parse
+// forward declarations, both functions are defined below psa_parse
 static Node *parse_interp(scanner_t *scanner, token_t *current);
 static Node *parse_call(scanner_t *scanner, token_t *current, const char *name,
                         size_t line);
 
 /**
  * @brief Main loop of the precedence analysis
+ *
+ * Besides the operators from the precedence table it also handles members
+ * after an operand (VALMEM, x.toInt -> toInt(x)) and interpolated strings
+ * (INTERPOLATEDS), both become one operand i.
+ *
  * @param scanner Scanner
  * @param current Current token, after the call the first token after the
  *                expression
@@ -415,11 +424,11 @@ static Node *psa_parse(scanner_t *scanner, token_t *current, token_t *first,
     // VALMEM: '.' after an operand, e.g. x.toInt -> toInt(x)
     // '.' binds stronger than every operator, so it is applied right away
     // to the operand on top of the stack
-    if(tok->type == TOK_DOT && prev_operand) {
+    if (tok->type == TOK_DOT && prev_operand) {
       PsaItem *item = (PsaItem *)s->top->data;
 
       // (a + b).toInt: first reduce ( E ) to E, then the member goes to E
-      if(item->kind == ITEM_TERM && item->sym == PSA_RPAR) {
+      if (item->kind == ITEM_TERM && item->sym == PSA_RPAR) {
         reduce(s, tok->line);
         item = (PsaItem *)s->top->data;
       }
@@ -427,13 +436,13 @@ static Node *psa_parse(scanner_t *scanner, token_t *current, token_t *first,
       size_t line = tok->line;
       tok = advance(scanner, tok, current); // skip '.'
 
-      if(tok->type != TOK_IDENTIFIER) {
+      if (tok->type != TOK_IDENTIFIER) {
         error_exit(ERR_SYNTAX, tok->line, "Expected member name after '.'");
       }
 
       // the member is turned into a call of the built-in function
       const char *builtin = NULL;
-      if(strcmp(tok->value.string, "toString") == 0) {
+      if (strcmp(tok->value.string, "toString") == 0) {
         builtin = "toStr";
       } else if (strcmp(tok->value.string, "toInt") == 0) {
         builtin = "toInt";
@@ -448,7 +457,8 @@ static Node *psa_parse(scanner_t *scanner, token_t *current, token_t *first,
 
       // the operand becomes the argument, e.g. x -> toInt(x)
       item->node = make_call1(builtin, item->node, line);
-      item->node->data.call.arg_list_count = 0; // member: written without ()
+      // a member has no argument list, it is written without ()
+      item->node->data.call.arg_list_count = 0;
       tok = advance(scanner, tok, current); // skip the member name
       continue; // another '.' may follow: x.floor.toInt
     }
@@ -490,8 +500,8 @@ static Node *psa_parse(scanner_t *scanner, token_t *current, token_t *first,
       }
 
       // interpolated string s"...": the whole string is one operand i
-      if(in == PSA_ID && tok->type == TOK_INTERP_START){
-        node = parse_interp(scanner,current);
+      if (in == PSA_ID && tok->type == TOK_INTERP_START) {
+        node = parse_interp(scanner, current);
         stack_push(s, item_new(ITEM_TERM, PSA_ID, OP_PLUS, node));
         prev_operand = true;
         break; // the token was already advanced
@@ -556,10 +566,12 @@ Node *parse_expression(scanner_t *scanner, token_t *current, token_t *first) {
  * Each argument is parsed by a recursive call of psa_parse, which stops
  * at ',' or at ')' of the call. More argument lists may follow each other
  * (PARAMLISTS, e.g. add(1)(2)), the arguments of all lists are stored in one
- * array and arg_list_sizes keeps the number of arguments in each list
+ * array and arg_list_sizes keeps the number of arguments in each list.
+ * A trailing comma is allowed only if ')' is on a later line.
  *
  * @param scanner Scanner
- * @param current Current token ('('), after the call the token after ')'
+ * @param current Current token ('('), after the call the token after the
+ *                last ')'
  * @param name Function name, copied into the node
  * @param line Line of the function name
  * @return Call node with all arguments
@@ -607,8 +619,8 @@ static Node *parse_call(scanner_t *scanner, token_t *current, const char *name,
 
     // remember the size of the list
     size_t n = call->data.call.arg_list_count;
-    call->data.call.arg_list_sizes = error_realloc(
-        call->data.call.arg_list_sizes, (n + 1) * sizeof(size_t));
+    call->data.call.arg_list_sizes =
+        error_realloc(call->data.call.arg_list_sizes, (n + 1) * sizeof(size_t));
     call->data.call.arg_list_sizes[n] = count;
     call->data.call.arg_list_count = n + 1;
 
