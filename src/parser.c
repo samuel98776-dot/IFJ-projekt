@@ -363,6 +363,8 @@ static Node *simple_statement(void) {
     Node *node = rest_after_identifier(name, line);
     free(name);
     return node;
+  } else if (token.type == TOK_MINUS || token.type == TOK_EMARK) {
+    error_exit(ERR_SYNTAX, (int)token.line, "Line cannot start with an operator");
   } else {
     Node *node = ast_new_expr_stmt(expression());
     node->line = line;
