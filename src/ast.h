@@ -55,8 +55,8 @@ typedef enum {
   OP_OR,         // ||
   OP_NOT,        // ! (unary)
   OP_NEG,        // - (unary)
-  OP_INT2FLOAT   // implicit Int to Double conversion (unary, added by semantic
-                 // analysis)
+  // implicit Int to Double conversion (unary, added by semantic analysis)
+  OP_INT2FLOAT
 } Operator;
 
 /**
@@ -95,7 +95,7 @@ typedef struct {
  * @brief Node of the abstract syntax tree
  *
  * kind decides which member of data is valid. type is filled in by the
- * semantic analysis, line is used in error messages
+ * semantic analysis, line is used in error messages.
  */
 struct Node {
   NodeKind kind;
@@ -110,11 +110,11 @@ struct Node {
       char *name;
       Param *params;
       size_t param_count;
-      DataType return_type;
+      DataType return_type; // TYPE_UNKNOWN if not written, inferred later
       bool is_main;
       Node *body;
-      size_t *list_sizes;
-      size_t list_count;
+      size_t *list_sizes; // number of parameters in each parameter list
+      size_t list_count;  // number of parameter lists, 0 = no parentheses
     } func_def;
 
     struct {
@@ -174,8 +174,8 @@ struct Node {
     struct {
       char *name;
       NodeList args;
-      size_t *arg_list_sizes;
-      size_t arg_list_count;
+      size_t *arg_list_sizes; // number of arguments in each argument list
+      size_t arg_list_count;  // number of argument lists, 0 for a member
     } call;
   } data;
 };
@@ -198,7 +198,7 @@ Node *ast_new_program(void);
  * @param return_type Declared return type
  * @param is_main True if the function is main
  * @param body Body of the function, the node takes ownership of it
- * @note list_sizes and list_count are set by the parses after the call
+ * @note list_sizes and list_count are set by the parser after the call
  * @return New node
  */
 Node *ast_new_func_def(const char *name, Param *params, size_t param_count,
