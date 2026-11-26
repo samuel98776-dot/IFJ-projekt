@@ -13,21 +13,22 @@
 
 /**
  * @brief Symbol stored in the symbol table, always a variable
- * 
+ *
  * The name of the symbol is not stored here, it is the key in the table.
  * Functions are kept by the semantic analysis in its own table.
  */
- typedef struct {
-  DataType type;
+typedef struct {
+  DataType type;     // type of the variable
   bool is_mutable;   // true for var, false for val
   char *unique_name; // unique name of the variable for the code generator,
                      // points into the AST, the symbol table does not free it
- } Symbol;
+} Symbol;
 
 /**
  * @brief Symbol table, a stack of scopes, each scope is one hash table
  *
- * The bottom scope (index 0) is never closed.
+ * The bottom scope (index 0) is never closed. The structure is opaque, its
+ * fields are defined in symtable.c.
  */
 typedef struct Symtable Symtable;
 
@@ -63,7 +64,7 @@ void symtable_scope_pop(Symtable *st);
  * @param st Symbol table
  * @param name Name of the symbol, copied into the table
  * @param sym Symbol to insert, copied into the table
- * @return Pointer to the stored symbol, or NULL if the name already exists 
+ * @return Pointer to the stored symbol, or NULL if the name already exists
  *         in the current scope
  */
 Symbol *symtable_insert(Symtable *st, const char *name, Symbol sym);

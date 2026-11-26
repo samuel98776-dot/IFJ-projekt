@@ -4,6 +4,7 @@
 //
 // Authors:
 //   Matej Nunhardt (xnunham00)
+//   Jakub Jastrabík (xjastrj00)
 
 #ifndef EXPRESSION_H
 #define EXPRESSION_H
@@ -14,9 +15,10 @@
 /**
  * @brief Parses an expression with precedence analysis and builds its AST
  *
- * Supports binary operators, unary - and !, parentheses, the Unit literal ()
- * and function calls with arguments (FUNEXP). The expression ends with the
- * first token that cannot continue it (e.g. EOL, then, ',').
+ * Supports binary operators, unary - and !, parentheses, the Unit literal (),
+ * function calls with more argument lists (FUNEXP, PARAMLISTS), members
+ * (VALMEM) and interpolated strings (INTERPOLATEDS). The expression ends with
+ * the first token that cannot continue it (e.g. EOL, then, ',').
  *
  * @param scanner Scanner the tokens are read from
  * @param current In: current token (the first token of the expression if
