@@ -26,7 +26,7 @@ _Noreturn void error_exit(error_code_t code, int line, const char *fmt, ...) {
   if (line > 0) {
     fprintf(stderr, " on line %d", (int)line);
   }
-  if(fmt != NULL){
+  if (fmt != NULL) {
     fputs(": ", stderr);
     va_list args;
     va_start(args, fmt);
@@ -48,7 +48,7 @@ void *error_malloc(size_t size) {
   void *ptr = malloc(size == 0 ? 1 : size);
 
   if (ptr == NULL) {
-    error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nepodarilo sa alokovat %zu B",
+    error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Failed to allocate %zu bytes",
                size);
   }
   return ptr;
@@ -68,7 +68,7 @@ void *error_realloc(void *ptr, size_t size) {
 
   void *new_ptr = realloc(ptr, size == 0 ? 1 : size);
   if (new_ptr == NULL) {
-    error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nepodarilo sa alokovat %zu B",
+    error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Failed to allocate %zu bytes",
                size);
   }
   return new_ptr;

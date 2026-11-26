@@ -15,7 +15,7 @@ typedef enum {
   HT_INSERTED,           /**< key was added */
   HT_KEY_ALREADY_EXISTS, /**< key is already in the table, nothing changed */
   HT_ALLOCATION_FAILURE  /**< no free slot found (table is full) */
-} HT_Insert_Return_Values;
+} HtInsertReturnValues;
 
 /** Hash table with string keys and void * values (open addressing). */
 typedef struct Hashtable Htable;
@@ -40,8 +40,7 @@ void hashtable_destroy(Htable *t, void (*free_value)(void *));
  * @param value value stored under the key; the table does not copy it
  * @return HT_INSERTED, or why the key was not inserted
  */
-HT_Insert_Return_Values hashtable_insert(Htable *t, const char *key,
-                                         void *value);
+HtInsertReturnValues hashtable_insert(Htable *t, const char *key, void *value);
 
 /**
  * @brief Finds the value stored under a key

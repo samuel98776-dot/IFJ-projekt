@@ -33,7 +33,7 @@ static void advance(void) {
  */
 static void expected_type(TokenType type, const char *constant) {
   if (token.type != type) {
-    error_exit(ERR_SYNTAX, (int)token.line, "Ocakavane bolo %s", constant);
+    error_exit(ERR_SYNTAX, (int)token.line, "Expected %s", constant);
   }
   advance();
 }
@@ -75,13 +75,13 @@ static void prolog(void) {
   if (token.type != TOK_IDENTIFIER ||
       strcmp(token.value.string, "ifj26") != 0) {
     error_exit(ERR_SYNTAX, (int)token.line,
-               "prolog musi mat tvar 'import ifj26.*'");
+               "Prologue must be 'import ifj26.*'");
   }
   advance();
 
   expected_type(TOK_DOT, "'.'");
   expected_type(TOK_MULTIPLY, "'*'");
-  expected_type(TOK_EOL, "'koniec riadku za prologom'");
+  expected_type(TOK_EOL, "end of line after the prologue");
 }
 
 /**
@@ -115,7 +115,7 @@ static Node *function_definition(void) {
   bool is_main = annotation();
   expected_type(TOK_DEF, "'def'");
   if (token.type != TOK_IDENTIFIER) {
-    error_exit(ERR_SYNTAX, (int)token.line, "Ocakavane bolo meno funkcie");
+    error_exit(ERR_SYNTAX, (int)token.line, "Expected function name");
   }
   char *name = error_strdup(token.value.string);
   advance();
@@ -123,12 +123,13 @@ static Node *function_definition(void) {
   size_t param_count = 0;
   size_t *list_sizes = NULL;
   size_t list_count = 0;
-  while(token.type == TOK_L_PTHESIS){
+  while (token.type == TOK_L_PTHESIS) {
     advance();
     size_t before = param_count;
     parameters(&params, &param_count);
     expected_type(TOK_R_PTHESIS, "')'");
-    list_sizes = error_realloc(list_sizes, (list_count + 1) * sizeof *list_sizes);
+    list_sizes =
+        error_realloc(list_sizes, (list_count + 1) * sizeof *list_sizes);
     list_sizes[list_count] = param_count - before;
     list_count++;
   }
@@ -181,8 +182,7 @@ static void parameters(Param **params, size_t *count) {
   } else {
     while (token.type != TOK_R_PTHESIS) {
       if (token.type != TOK_IDENTIFIER) {
-        error_exit(ERR_SYNTAX, (int)token.line,
-                   "Ocakavane bolo meno parametra");
+        error_exit(ERR_SYNTAX, (int)token.line, "Expected parameter name");
       }
       char *pname = error_strdup(token.value.string);
       advance();
@@ -201,8 +201,9 @@ static void parameters(Param **params, size_t *count) {
         size_t comma_line = token.line;
         advance();
         if (token.type == TOK_R_PTHESIS) {
-          if(token.line == comma_line){
-            error_exit(ERR_SYNTAX, (int)token.line,"za koncovou ciarkou musi byt novy riadok");
+          if (token.line == comma_line) {
+            error_exit(ERR_SYNTAX, (int)token.line,
+                       "Trailing comma must be followed by a new line");
           }
           break;
         }
@@ -233,7 +234,7 @@ static Node *fnc_body(void) {
   if (token.type == TOK_SEMICOLON) {
     advance();
   }
-  expected_type(TOK_EOL, "Koniec riadku za telom funkcie");
+  expected_type(TOK_EOL, "end of line after function body");
   return body;
 }
 
@@ -245,11 +246,11 @@ static Node *fnc_body(void) {
  */
 static Node *block(void) {
   size_t line = token.line;
-  expected_type(TOK_INDENT, "odsadenie bloku");
+  expected_type(TOK_INDENT, "indented block");
   Node *block_ = ast_new_block();
   block_->line = line;
   statement_list(block_);
-  expected_type(TOK_DEDENT, "koniec bloku");
+  expected_type(TOK_DEDENT, "end of block");
   return block_;
 }
 
@@ -307,7 +308,7 @@ static void simple_line(Node *block_) {
     }
     node_list_append(&block_->data.block.statements, simple_statement());
   }
-  expected_type(TOK_EOL, "koniec riadku");
+  expected_type(TOK_EOL, "end of line");
 }
 
 /**
@@ -333,7 +334,7 @@ static Node *simple_statement(void) {
     advance();
 
     if (token.type != TOK_IDENTIFIER) {
-      error_exit(ERR_SYNTAX, (int)token.line, "Ocakavane bolo meno premennej");
+      error_exit(ERR_SYNTAX, (int)token.line, "Expected variable name");
     }
 
     char *name = error_strdup(token.value.string);
@@ -411,7 +412,7 @@ static Node *if_construct(void) {
   expected_type(TOK_IF, "'if'");
   Node *cond = expression();
   expected_type(TOK_THEN, "'then'");
-  expected_type(TOK_EOL, "koniec riadku za then");
+  expected_type(TOK_EOL, "end of line after 'then'");
   Node *then_block = block();
   Node *else_branch = NULL;
 
@@ -423,7 +424,7 @@ static Node *if_construct(void) {
       else_branch->line = nested->line;
       node_list_append(&else_branch->data.block.statements, nested);
     } else {
-      expected_type(TOK_EOL, "koniec riadku za else");
+      expected_type(TOK_EOL, "end of line after 'else'");
       else_branch = block();
     }
   }
@@ -443,7 +444,7 @@ static Node *while_construct(void) {
   expected_type(TOK_WHILE, "'while'");
   Node *cond = expression();
   expected_type(TOK_DO, "'do'");
-  expected_type(TOK_EOL, "koniec riadku za do");
+  expected_type(TOK_EOL, "end of line after 'do'");
   Node *body = block();
   Node *node = ast_new_while(cond, body);
   node->line = line;
@@ -482,7 +483,7 @@ void parse_program(scanner_t *scanner, Node **root) {
   prolog();
   function_list(program);
 
-  expected_type(TOK_EOF, "koniec suboru");
+  expected_type(TOK_EOF, "end of file");
 }
 
 /**
@@ -507,11 +508,11 @@ static DataType type(void) {
   } else if (token.type == TOK_BOOLEAN) {
     advance();
     return TYPE_BOOL;
-  } else if(token.type == TOK_IDENTIFIER){
-    error_exit(ERR_SEM_UNDEFINED, (int)token.line, "neznamy typ '%s'", 
-    token.value.string);
-  }else {
-    error_exit(ERR_SYNTAX, (int)token.line, "bol ocakavany datovy typ");
+  } else if (token.type == TOK_IDENTIFIER) {
+    error_exit(ERR_SEM_UNDEFINED, (int)token.line, "Unknown type '%s'",
+               token.value.string);
+  } else {
+    error_exit(ERR_SYNTAX, (int)token.line, "Expected data type");
   }
 }
 

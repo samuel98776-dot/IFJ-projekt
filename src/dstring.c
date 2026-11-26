@@ -5,6 +5,9 @@
 // Authors:
 //	Samuel Cagalinec (xcagals00)
 
+#ifndef DSTRING_H
+#define DSTRING_H
+
 #include "dstring.h"
 #include <stdlib.h>
 
@@ -61,3 +64,5 @@ void dstring_free(dstring_t *ds) {
   ds->length = 0;
   ds->capacity = 0;
 }
+
+#endif // DSTRING_H

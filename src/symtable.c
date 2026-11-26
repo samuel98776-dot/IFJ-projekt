@@ -12,6 +12,10 @@
 
 #define SCOPES_INITIAL_CAPACITY 8
 
+/**
+ * @brief Stack of scopes, defined only here, so other modules use it only
+ *        through the functions in symtable.h
+ */
 struct Symtable {
   Htable **scopes; // stack of scopes, scopes[0] is the global scope
   size_t count;    // number of open scopes, scopes[count - 1] is the current
@@ -42,7 +46,7 @@ void symtable_scope_push(Symtable *st) {
   // the hash table uses plain malloc, so its failure is checked here
   Htable *hashtable = hashtable_create();
   if (hashtable == NULL) {
-    error_exit(ERR_INTERNAL, 0, "Memory allocation failed");
+    error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Memory allocation failed");
   }
 
   st->scopes[st->count] = hashtable;
@@ -74,12 +78,17 @@ void symtable_destroy(Symtable *st) {
 }
 
 Symbol *symtable_insert(Symtable *st, const char *name, Symbol sym) {
-  // the table stored a pointer, so the symbol is copied to the heap
+  // the table stores a pointer, so the symbol is copied to the heap
   Symbol *new_sym = error_malloc(sizeof *new_sym);
   *new_sym = sym;
 
-  // insert fails only if the name already exists
-  if(hashtable_insert(st->scopes[st->count - 1], name, new_sym) != HT_INSERTED) {
+  HtInsertReturnValues result =
+      hashtable_insert(st->scopes[st->count - 1], name, new_sym);
+  if (result == HT_ALLOCATION_FAILURE) {
+    error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Memory allocation failed");
+  }
+  // the name already exists in the current scope
+  if (result != HT_INSERTED) {
     free(new_sym);
     return NULL;
   }

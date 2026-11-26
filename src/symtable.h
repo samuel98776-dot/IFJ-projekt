@@ -35,7 +35,8 @@ typedef struct {
 /**
  * @brief Symbol table, a stack of scopes, each scope is one hash table
  *
- * The bottom scope (index 0) is never closed.
+ * The bottom scope (index 0) is never closed. The structure is opaque, its
+ * fields are defined in symtable.c.
  */
 typedef struct Symtable Symtable;
 
@@ -71,7 +72,7 @@ void symtable_scope_pop(Symtable *st);
  * @param st Symbol table
  * @param name Name of the symbol, copied into the table
  * @param sym Symbol to insert, copied into the table
- * @return Pointer to the stored symbol, or NULL if the name already exists 
+ * @return Pointer to the stored symbol, or NULL if the name already exists
  *         in the current scope
  */
 Symbol *symtable_insert(Symtable *st, const char *name, Symbol sym);
