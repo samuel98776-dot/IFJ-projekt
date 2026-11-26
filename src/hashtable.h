@@ -40,8 +40,7 @@ void hashtable_destroy(Htable *t, void (*free_value)(void *));
  * @param value value stored under the key; the table does not copy it
  * @return HT_INSERTED, or why the key was not inserted
  */
-HtInsertReturnValues hashtable_insert(Htable *t, const char *key,
-                                         void *value);
+HtInsertReturnValues hashtable_insert(Htable *t, const char *key, void *value);
 
 /**
  * @brief Finds the value stored under a key
