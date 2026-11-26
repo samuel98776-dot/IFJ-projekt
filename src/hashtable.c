@@ -12,16 +12,16 @@
 #include <string.h>
 
 /** Initial number of slots (a prime spreads the keys better). */
-static const size_t Default_Capacity = 53;
+static const size_t DEFAULT_CAPACITY = 53;
 /** Load factor above which the table doubles its capacity. */
-static const float Max_Load = 0.7;
+static const float MAX_LOAD = 0.7;
 
 /** State of one slot; there is no delete, so no deleted state is needed. */
-typedef enum { HT_EMPTY, HT_TAKEN } Slot_State;
+typedef enum { HT_EMPTY, HT_TAKEN } SlotState;
 
 /** One slot of the table. */
-typedef struct HT_Slot {
-  Slot_State state;
+typedef struct HtSlot {
+  SlotState state;
   char *key;   /**< own copy of the key */
   void *value; /**< value owned by the caller */
 } Slot;
@@ -64,10 +64,10 @@ static size_t slot_finder(const Htable *t, const char *key) {
 Htable *hashtable_create(void) {
   Htable *t = error_malloc(sizeof(struct Hashtable));
 
-  t->slots = error_malloc(Default_Capacity * sizeof(struct HT_Slot));
-  memset(t->slots, 0, Default_Capacity * sizeof(struct HT_Slot));
+  t->slots = error_malloc(DEFAULT_CAPACITY * sizeof(struct HtSlot));
+  memset(t->slots, 0, DEFAULT_CAPACITY * sizeof(struct HtSlot));
 
-  t->capacity = Default_Capacity;
+  t->capacity = DEFAULT_CAPACITY;
   t->num_of_taken = 0;
 
   return t;
@@ -110,8 +110,8 @@ static void rehash(Htable *t) {
   size_t i = 0;
   size_t new_index;
 
-  rehash_slot = error_malloc(rehash_capacity * sizeof(struct HT_Slot));
-  memset(rehash_slot, 0, rehash_capacity * sizeof(struct HT_Slot));
+  rehash_slot = error_malloc(rehash_capacity * sizeof(struct HtSlot));
+  memset(rehash_slot, 0, rehash_capacity * sizeof(struct HtSlot));
 
   while (i < t->capacity) {
     if (t->slots[i].state == HT_TAKEN) {
@@ -130,8 +130,7 @@ static void rehash(Htable *t) {
   t->capacity = rehash_capacity;
 }
 
-HT_Insert_Return_Values hashtable_insert(Htable *t, const char *key,
-                                         void *value) {
+HtInsertReturnValues hashtable_insert(Htable *t, const char *key, void *value) {
   size_t sf = slot_finder(t, key);
   if (sf == t->capacity)
     return HT_ALLOCATION_FAILURE;
@@ -147,7 +146,7 @@ HT_Insert_Return_Values hashtable_insert(Htable *t, const char *key,
     t->num_of_taken++;
   }
   // rehash keeps free slots, so slot_finder always finds one
-  if (((double)t->num_of_taken / t->capacity) > Max_Load)
+  if (((double)t->num_of_taken / t->capacity) > MAX_LOAD)
     rehash(t);
   return HT_INSERTED;
 }

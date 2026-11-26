@@ -77,18 +77,18 @@ static FuncSymbol builtins[] = {
     {p_ord, 2, TYPE_INT, NULL, FUNC_DONE, NULL},       // ord
     {p_int, 1, TYPE_STRING, NULL, FUNC_DONE, NULL},    // chr
     {NULL, 0, TYPE_BOOL, NULL, FUNC_DONE, NULL},       // readBoolean
-    {p_double, 1, TYPE_DOUBLE, NULL, FUNC_DONE, NULL} // floor (valmem)
+    {p_double, 1, TYPE_DOUBLE, NULL, FUNC_DONE, NULL}  // floor (valmem)
 };
 
 static const char *builtins_names[] = {
-    "print",     "readLine", "readInt", "readDouble", "toStr", "toInt",
-    "strLength", "subStr",   "ord",     "chr",  "readBoolean","$floor" };
+    "print",     "readLine", "readInt", "readDouble", "toStr",       "toInt",
+    "strLength", "subStr",   "ord",     "chr",        "readBoolean", "$floor"};
 /** @brief Puts the built-in functions into the function table */
 
 static void add_builtins(void) {
   size_t count = sizeof(builtins) / sizeof(builtins[0]);
   for (size_t idx = 0; idx < count; idx++) {
-    HT_Insert_Return_Values result =
+    HtInsertReturnValues result =
         hashtable_insert(functions, builtins_names[idx], &builtins[idx]);
     if (result == HT_ALLOCATION_FAILURE) {
       error_exit(ERR_INTERNAL, LINE_UNKNOWN,
@@ -129,7 +129,7 @@ static void register_functions(Node *root) {
     user_funcs[index].state = FUNC_UNCHECKED;
     user_funcs[index].caller = NULL;
 
-    HT_Insert_Return_Values result =
+    HtInsertReturnValues result =
         hashtable_insert(functions, f->data.func_def.name, &user_funcs[index]);
     if (result == HT_KEY_ALREADY_EXISTS) {
       error_exit(ERR_SEM_REDEFINITION, (int)f->line,
@@ -270,7 +270,7 @@ static void check_function(FuncSymbol *fs) {
 
   if (body->kind == NODE_BLOCK) {
     // parameters and the top level of the body share one scope
-    // so 'val x' in the body redefines parameter 'x' 
+    // so 'val x' in the body redefines parameter 'x'
     result = check_statements(body);
   } else {
     result = check_expression(body);
@@ -310,12 +310,12 @@ static void check_function(FuncSymbol *fs) {
 
 /**
  * @brief Checks all statements of a block in the current scope
- * 
+ *
  * Does not open a new scope, used for the top level of a function body,
  * which shares the scope with the parameters
- * 
+ *
  * @param block block node
- * @return result of the last statement, see check_block 
+ * @return result of the last statement, see check_block
  */
 static DataType check_statements(Node *block) {
   DataType result = TYPE_UNIT;
@@ -489,7 +489,6 @@ static DataType check_statement(Node *statement) {
 /** @brief Checks if a type is Int or Double */
 static bool is_numeric(DataType t) { return t == TYPE_INT || t == TYPE_DOUBLE; }
 
-
 /**
  * @brief Checks that a call has the same argument lists as the definition
  *        (PARAMLISTS), error 5 otherwise
@@ -518,7 +517,6 @@ static void check_arg_lists(Node *call, FuncSymbol *fs) {
   }
 }
 
-
 /**
  * @brief Checks an expression and finds its type
  *
@@ -538,7 +536,7 @@ static DataType check_expression(Node *expr) {
   case NODE_VAR: {
     Symbol *sym = symtable_lookup(scopes, expr->data.var.name);
     if (sym == NULL) {
-      if(hashtable_search(functions, expr->data.var.name) != NULL){
+      if (hashtable_search(functions, expr->data.var.name) != NULL) {
         Node *call = ast_new_call(expr->data.var.name);
         call->line = expr->line;
         free(expr->data.var.name);
@@ -655,8 +653,7 @@ static DataType check_expression(Node *expr) {
                  "funkcia '%s' nie je definovana", expr->data.call.name);
     }
     // VALMEM member x.toInt: a built-in call without an argument list
-    bool is_member = fs->def == NULL &&
-                     expr->data.call.arg_list_count == 0 &&
+    bool is_member = fs->def == NULL && expr->data.call.arg_list_count == 0 &&
                      expr->data.call.args.count == 1;
     if (!is_member) {
       check_arg_lists(expr, fs);
@@ -677,7 +674,8 @@ static DataType check_expression(Node *expr) {
                      "clen '%s' nie je pre hodnotu tohto typu",
                      expr->data.call.name);
         }
-      } else if (param_type != TYPE_ANY && !type_compatible(param_type, arg_type)) {
+      } else if (param_type != TYPE_ANY &&
+                 !type_compatible(param_type, arg_type)) {
         error_exit(ERR_SEM_ARGUMENTS, (int)expr->line,
                    "%zu. argument funkcie '%s' ma zly typ", i + 1,
                    expr->data.call.name);
