@@ -11,6 +11,12 @@
 #include <stdio.h>
 #include <string.h>
 
+// AI usage: this file was developed in an iterative dialogue with AI
+// The overall design (data stack for expressions, call convention,
+// helper variables in the global frame)
+// was discussed with the AI. Some functions below were
+// drafted by the AI from our prompts, then reviewed, tested and corrected by us
+
 /*
  * 1. Constants
  */
@@ -18,7 +24,7 @@
 /**
  * @brief Prints an integer constant
  * @param value Value of the constant (int in IFJCODE26
- * is a 64-bit number )
+ * is a 64-bit number)
  */
 
 static void emit_int(long long value) { printf("int@%lld", value); }
@@ -188,15 +194,55 @@ static void emit_builtin_float2int(const char *dst, const char *src) {
 /*
  * 5. Stack instructions for expressions
  */
+
+/**
+ * @brief Generates ADDS: pops two numbers, pushes their sum
+ */
 static void emit_adds(void) { printf("ADDS\n"); }
+
+/**
+ * @brief Generates SUBS: pops b, then a, pushes a - b
+ */
 static void emit_subs(void) { printf("SUBS\n"); }
+
+/**
+ * @brief Generates MULS: pops two numbers, pushes their product
+ */
 static void emit_muls(void) { printf("MULS\n"); }
+
+/**
+ * @brief Generates DIVS: pops b, then a, pushes the float division a / b
+ */
 static void emit_divs(void) { printf("DIVS\n"); }
+
+/**
+ * @brief Generates IDIVS: pops b, then a, pushes the integer division a / b
+ */
 static void emit_idivs(void) { printf("IDIVS\n"); }
+
+/**
+ * @brief Generates LTS: pops b, then a, pushes a < b as a bool
+ */
 static void emit_lts(void) { printf("LTS\n"); }
+
+/**
+ * @brief Generates GTS: pops b, then a, pushes a > b as a bool
+ */
 static void emit_gts(void) { printf("GTS\n"); }
+
+/**
+ * @brief Generates EQS: pops two values, pushes whether they are equal
+ */
 static void emit_eqs(void) { printf("EQS\n"); }
+
+/**
+ * @brief Generates NOTS: pops a bool and pushes its negation
+ */
 static void emit_nots(void) { printf("NOTS\n"); }
+
+/**
+ * @brief Generates INT2FLOATS: converts the top of the stack from Int to Double
+ */
 static void emit_int2floats(void) { printf("INT2FLOATS\n"); }
 
 /*
@@ -260,10 +306,11 @@ static void emit_global_helpers(void) {
  */
 
 /**
- * @brief Defined all local variables of a function body in advance
+ * @brief Defines all local variables of a function body in advance
  *
  * DEFVAR inside a loop would fail on the second iteration (error 52)
- * all variables are defines at the start of the function
+ * all variables are defined at the start of the function
+ * @note AI (Claude): prompt "collect all DEFVAR of a function to its start"
  *
  * @param node Statement or block to search for variable definition
  */
@@ -296,7 +343,8 @@ static void collect_vars(Node *node) {
  * @brief Generates the body of a function and leaves its result on the stack
  *
  * The value of the last expression statement is the return value of the
- * function Function of type Unit always returns nil
+ * function
+ * Function of type Unit always returns nil
  *
  * @param body Body of the function
  */
@@ -759,7 +807,7 @@ void generate_code(Node *node) {
     case OP_LESS:
       emit_lts();
       break;
-    // IFJCODE26 has no LE, GE and NE : a <= b is !(a > b)
+    // IFJCODE26 has no LE, GE and NE: a <= b is !(a > b)
     case OP_LESS_EQ:
       emit_gts();
       emit_nots();
