@@ -11,17 +11,25 @@
 #include "types.h"
 #include <stdbool.h>
 
+/** @brief Kind of a symbol */
+typedef enum {
+  SYM_VARIABLE, // variable or parameter
+  SYM_FUNCTION  // function, its record is in func
+} SymbolKind;
+
 /**
- * @brief Symbol stored in the symbol table, always a variable
+ * @brief Symbol stored in the symbol table, a variable or a function
  *
  * The name of the symbol is not stored here, it is the key in the table.
- * Functions are kept by the semantic analysis in its own table.
  */
 typedef struct {
-  DataType type;     // type of the variable
+  SymbolKind kind;
+  DataType type;     // type of the variable, not used for functions
   bool is_mutable;   // true for var, false for val
   char *unique_name; // unique name of the variable for the code generator,
                      // points into the AST, the symbol table does not free it
+  void *func;        // record of the function (SYM_FUNCTION), owned by the
+                     // caller, the symbol table does not free it
 } Symbol;
 
 /**
