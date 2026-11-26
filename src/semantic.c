@@ -92,7 +92,7 @@ static void add_builtins(void) {
         hashtable_insert(functions, builtins_names[idx], &builtins[idx]);
     if (result == HT_ALLOCATION_FAILURE) {
       error_exit(ERR_INTERNAL, LINE_UNKNOWN,
-                 "nepodarilo sa vlozit funkciu do tabulky");
+                 "Failed to insert function into table");
     }
   }
 }
@@ -133,11 +133,11 @@ static void register_functions(Node *root) {
         hashtable_insert(functions, f->data.func_def.name, &user_funcs[index]);
     if (result == HT_KEY_ALREADY_EXISTS) {
       error_exit(ERR_SEM_REDEFINITION, (int)f->line,
-                 "funkcia '%s' je uz definovana", f->data.func_def.name);
+                 "Function '%s' is already defined", f->data.func_def.name);
     }
     if (result == HT_ALLOCATION_FAILURE) {
       error_exit(ERR_INTERNAL, LINE_UNKNOWN,
-                 "nepodarilo sa vlozit funkciu do tabulky");
+                 "Failed to insert function into table");
     }
     Param *params = f->data.func_def.params;
     size_t param_count = f->data.func_def.param_count;
@@ -145,7 +145,7 @@ static void register_functions(Node *root) {
       for (size_t idx_in = idx_ + 1; idx_in < param_count; idx_in++) {
         if (strcmp(params[idx_].name, params[idx_in].name) == 0) {
           error_exit(ERR_SEM_REDEFINITION, (int)f->line,
-                     "parameter '%s' je definovany dvakrat", params[idx_].name);
+                     "Parameter '%s' is defined twice", params[idx_].name);
         }
       }
     }
@@ -170,17 +170,17 @@ static Node *check_main(Node *root) {
     }
   }
   if (main_count == 0) {
-    error_exit(ERR_SEM_UNDEFINED, LINE_UNKNOWN, "chyba funkcia @main");
+    error_exit(ERR_SEM_UNDEFINED, LINE_UNKNOWN, "Missing function @main");
   } else if (main_count > 1) {
     error_exit(ERR_SEM_REDEFINITION, (int)main_function->line,
-               "@main je viac krat");
+               "Function @main is defined more than once");
   } else if (main_function->data.func_def.param_count != 0) {
     error_exit(ERR_SEM_ARGUMENTS, (int)main_function->line,
-               "@main nesmie mat parametre");
+               "Function @main must not have parameters");
   } else if (main_function->data.func_def.return_type != TYPE_UNIT &&
              main_function->data.func_def.return_type != TYPE_UNKNOWN) {
     error_exit(ERR_SEM_TYPE, (int)main_function->line,
-               "funkcia @main musi vracat Unit");
+               "Function @main must return Unit");
   }
   return main_function;
 }
@@ -188,8 +188,7 @@ static Node *check_main(Node *root) {
 void semantic_analyze(Node *root) {
   functions = hashtable_create();
   if (functions == NULL) {
-    error_exit(ERR_INTERNAL, LINE_UNKNOWN,
-               "nepodarilo sa vytvorit tabulku funkcii");
+    error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Failed to create function table");
   }
   add_builtins();
   register_functions(root);
@@ -199,7 +198,7 @@ void semantic_analyze(Node *root) {
   }
   if (main_def->data.func_def.return_type != TYPE_UNIT) {
     error_exit(ERR_SEM_TYPE, (int)main_def->line,
-               "funkcia @main musi vracat Unit");
+               "Function @main must return Unit");
   }
   semantic_free();
 }
@@ -278,19 +277,19 @@ static void check_function(FuncSymbol *fs) {
   symtable_scope_pop(scopes);
   if (fs->return_type == TYPE_UNIT || result == TYPE_ANY) {
 
-    // Unit: vysledok sa zahodi; ANY: kazdy return uz bol skontrolovany
+    // Unit: the result is discarded; ANY: every return was already checked
 
   } else if (fs->return_type == TYPE_UNKNOWN) {
     if (result == TYPE_UNKNOWN) {
       error_exit(ERR_SEM_TYPE, (int)fs->def->line,
-                 "navratovy typ funkcie '%s' sa neda odvodit",
+                 "Cannot infer return type of function '%s'",
                  fs->def->data.func_def.name);
     }
     fs->return_type = result;
     fs->def->data.func_def.return_type = result;
   } else if (!type_compatible(fs->return_type, result)) {
     error_exit(ERR_SEM_TYPE, (int)fs->def->line,
-               "funkcia '%s' vracia hodnotu ineho typu",
+               "Function '%s' returns a value of a different type",
                fs->def->data.func_def.name);
   }
   if (fs->return_type == TYPE_DOUBLE && result == TYPE_INT) {
@@ -371,21 +370,21 @@ static DataType check_statement(Node *statement) {
     if (declared_type == TYPE_UNKNOWN) {
       if (type == TYPE_UNKNOWN) {
         error_exit(ERR_SEM_TYPE, (int)statement->line,
-                   "typ premennej '%s' sa neda odvodit",
+                   "Cannot infer type of variable '%s'",
                    statement->data.var_def.name);
       } else {
         statement->data.var_def.declared_type = type;
       }
     } else if (!type_compatible(declared_type, type)) {
       error_exit(ERR_SEM_TYPE, (int)statement->line,
-                 "premenna '%s' ma iny typ ako jej hodnota",
+                 "Variable '%s' has a different type than its value",
                  statement->data.var_def.name);
     }
     convert_if_needed(&statement->data.var_def.init,
                       statement->data.var_def.declared_type);
     if (symtable_lookup_current(scopes, statement->data.var_def.name) != NULL) {
       error_exit(ERR_SEM_REDEFINITION, (int)statement->line,
-                 "premenna '%s' uz je v tomto bloku definovana",
+                 "Variable '%s' is already defined in this block",
                  statement->data.var_def.name);
     }
     char *original = statement->data.var_def.name;
@@ -403,18 +402,17 @@ static DataType check_statement(Node *statement) {
     Symbol *sym = symtable_lookup(scopes, statement->data.assign.name);
     if (sym == NULL) {
       error_exit(ERR_SEM_UNDEFINED, (int)statement->line,
-                 "premenna '%s' nie je definovana",
-                 statement->data.assign.name);
+                 "Variable '%s' is not defined", statement->data.assign.name);
     }
     if (!sym->is_mutable) {
       error_exit(ERR_SEM_IMMUTABLE, (int)statement->line,
-                 "do premennej '%s' (val) sa neda priradovat",
+                 "Cannot assign to immutable variable '%s' (val)",
                  statement->data.assign.name);
     }
     DataType type = check_expression(statement->data.assign.value);
     if (!type_compatible(sym->type, type)) {
       error_exit(ERR_SEM_TYPE, (int)statement->line,
-                 "do premennej '%s' priraduje sa hodnota ineho typu",
+                 "Assigning a value of a different type to variable '%s'",
                  statement->data.assign.name);
     }
     convert_if_needed(&statement->data.assign.value, sym->type);
@@ -425,7 +423,7 @@ static DataType check_statement(Node *statement) {
   case NODE_IF: {
     if (check_expression(statement->data.if_stmt.cond) != TYPE_BOOL) {
       error_exit(ERR_SEM_TYPE, (int)statement->line,
-                 "podmienka v if musi byt typu Boolean");
+                 "Condition in if must be of type Boolean");
     }
     DataType then_result = check_block(statement->data.if_stmt.then_branch);
     DataType else_result = TYPE_UNIT;
@@ -444,7 +442,7 @@ static DataType check_statement(Node *statement) {
   case NODE_WHILE: {
     if (check_expression(statement->data.while_stmt.cond) != TYPE_BOOL) {
       error_exit(ERR_SEM_TYPE, (int)statement->line,
-                 "podmienka vo while musi byt typu Boolean");
+                 "Condition in while must be of type Boolean");
     }
     check_block(statement->data.while_stmt.body);
     break;
@@ -453,19 +451,19 @@ static DataType check_statement(Node *statement) {
     DataType ret = current_func->return_type;
     if (ret == TYPE_UNKNOWN) {
       error_exit(ERR_SEM_TYPE, (int)statement->line,
-                 "funkcia s return musi mat uvedeny navratovy typ");
+                 "Function with return must have an explicit return type");
     }
     if (statement->data.ret.value == NULL) {
       if (ret != TYPE_UNIT) {
-        error_exit(
-            ERR_SEM_TYPE, (int)statement->line,
-            "samotny return je mozne pouzit len vo funkcii s typom Unit");
+        error_exit(ERR_SEM_TYPE, (int)statement->line,
+                   "Return without a value is allowed only in a function of "
+                   "type Unit");
       }
     } else {
       DataType type = check_expression(statement->data.ret.value);
       if (ret != TYPE_UNIT && !type_compatible(ret, type)) {
         error_exit(ERR_SEM_TYPE, (int)statement->line,
-                   "funkcia vracia hodnotu ineho typu");
+                   "Function returns a value of a different type");
       }
       if (ret != TYPE_UNIT) {
         convert_if_needed(&statement->data.ret.value, ret);
@@ -481,7 +479,7 @@ static DataType check_statement(Node *statement) {
   }
 
   default:
-    error_exit(ERR_INTERNAL, (int)statement->line, "neznamy prikaz");
+    error_exit(ERR_INTERNAL, (int)statement->line, "Unknown statement");
   }
   return result;
 }
@@ -505,14 +503,15 @@ static void check_arg_lists(Node *call, FuncSymbol *fs) {
 
   if (call->data.call.arg_list_count != def_count) {
     error_exit(ERR_SEM_ARGUMENTS, (int)call->line,
-               "funkcia '%s' ma %zu zoznamov parametrov, volanie ma %zu",
+               "Function '%s' has %zu parameter lists, the call has %zu",
                call->data.call.name, def_count, call->data.call.arg_list_count);
   }
   for (size_t i = 0; i < def_count; i++) {
     if (call->data.call.arg_list_sizes[i] != def_sizes[i]) {
-      error_exit(ERR_SEM_ARGUMENTS, (int)call->line,
-                 "%zu. zoznam argumentov funkcie '%s' ma zly pocet argumentov",
-                 i + 1, call->data.call.name);
+      error_exit(
+          ERR_SEM_ARGUMENTS, (int)call->line,
+          "Argument list %zu of function '%s' has a wrong number of arguments",
+          i + 1, call->data.call.name);
     }
   }
 }
@@ -546,7 +545,7 @@ static DataType check_expression(Node *expr) {
         break;
       }
       error_exit(ERR_SEM_UNDEFINED, (int)expr->line,
-                 "premenna '%s' nie je definovana", expr->data.var.name);
+                 "Variable '%s' is not defined", expr->data.var.name);
     }
     type = sym->type;
     free(expr->data.var.name);
@@ -573,8 +572,7 @@ static DataType check_expression(Node *expr) {
                  right == TYPE_STRING) {
         type = TYPE_STRING;
       } else {
-        error_exit(ERR_SEM_TYPE, (int)expr->line,
-                   "nekompatibilne typy operandov");
+        error_exit(ERR_SEM_TYPE, (int)expr->line, "Incompatible operand types");
       }
 
       break;
@@ -591,7 +589,7 @@ static DataType check_expression(Node *expr) {
         }
       } else {
         error_exit(ERR_SEM_TYPE, (int)expr->line,
-                   "porovnat sa daju len cisla a retazce");
+                   "Only numbers and strings can be compared");
       }
       break;
     case OP_EQUAL:
@@ -604,7 +602,7 @@ static DataType check_expression(Node *expr) {
         }
       } else {
         error_exit(ERR_SEM_TYPE, (int)expr->line,
-                   "porovnavat sa daju len hodnoty rovnakeho typu");
+                   "Only values of the same type can be compared");
       }
       break;
     case OP_AND:
@@ -613,7 +611,7 @@ static DataType check_expression(Node *expr) {
         type = TYPE_BOOL;
       } else {
         error_exit(ERR_SEM_TYPE, (int)expr->line,
-                   "and/or funguje len s hodnotami typu Boolean");
+                   "Operators && and || require Boolean operands");
       }
       break;
     default:
@@ -630,7 +628,7 @@ static DataType check_expression(Node *expr) {
         type = operand;
       } else {
         error_exit(ERR_SEM_TYPE, (int)expr->line,
-                   "unarne minus funguje len s cislami");
+                   "Unary minus requires a numeric operand");
       }
       break;
     case OP_NOT:
@@ -638,7 +636,7 @@ static DataType check_expression(Node *expr) {
         type = TYPE_BOOL;
       } else {
         error_exit(ERR_SEM_TYPE, (int)expr->line,
-                   "not funguje len s hodnotou typu Boolean");
+                   "Operator ! requires a Boolean operand");
       }
       break;
     default:
@@ -650,7 +648,7 @@ static DataType check_expression(Node *expr) {
     FuncSymbol *fs = hashtable_search(functions, expr->data.call.name);
     if (fs == NULL) {
       error_exit(ERR_SEM_UNDEFINED, (int)expr->line,
-                 "funkcia '%s' nie je definovana", expr->data.call.name);
+                 "Function '%s' is not defined", expr->data.call.name);
     }
     // VALMEM member x.toInt: a built-in call without an argument list
     bool is_member = fs->def == NULL && expr->data.call.arg_list_count == 0 &&
@@ -661,7 +659,7 @@ static DataType check_expression(Node *expr) {
     size_t arg_count = expr->data.call.args.count;
     if (arg_count != fs->param_count) {
       error_exit(ERR_SEM_ARGUMENTS, (int)expr->line,
-                 "funkcia '%s' ocakava %zu argumentov, dostala %zu",
+                 "Function '%s' expects %zu arguments, got %zu",
                  expr->data.call.name, fs->param_count, arg_count);
     }
     for (size_t i = 0; i < arg_count; i++) {
@@ -671,13 +669,13 @@ static DataType check_expression(Node *expr) {
         // the value before '.' must have exactly the member's type
         if (param_type != TYPE_ANY && arg_type != param_type) {
           error_exit(ERR_SEM_TYPE, (int)expr->line,
-                     "clen '%s' nie je pre hodnotu tohto typu",
+                     "Member '%s' is not available for a value of this type",
                      expr->data.call.name);
         }
       } else if (param_type != TYPE_ANY &&
                  !type_compatible(param_type, arg_type)) {
         error_exit(ERR_SEM_ARGUMENTS, (int)expr->line,
-                   "%zu. argument funkcie '%s' ma zly typ", i + 1,
+                   "Argument %zu of function '%s' has a wrong type", i + 1,
                    expr->data.call.name);
       }
       convert_if_needed(&expr->data.call.args.items[i], param_type);
@@ -685,14 +683,15 @@ static DataType check_expression(Node *expr) {
     if (fs->state == FUNC_IN_PROGRESS) {
       if (fs->return_type == TYPE_UNKNOWN) {
         error_exit(ERR_SEM_TYPE, (int)expr->line,
-                   "rekurzivna funkcia '%s' musi mat uvedeny navratovy typ",
+                   "Recursive function '%s' must have an explicit return type",
                    expr->data.call.name);
       }
       for (FuncSymbol *p = current_func; p != fs; p = p->caller) {
         if (p->return_type == TYPE_UNKNOWN) {
-          error_exit(ERR_SEM_TYPE, (int)expr->line,
-                     "rekurzivna funkcia '%s' musi mat uvedeny navratovy typ",
-                     p->def->data.func_def.name);
+          error_exit(
+              ERR_SEM_TYPE, (int)expr->line,
+              "Recursive function '%s' must have an explicit return type",
+              p->def->data.func_def.name);
         }
       }
     }

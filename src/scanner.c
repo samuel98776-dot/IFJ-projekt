@@ -24,13 +24,13 @@ typedef enum {
 
 struct scanner {
   FILE *file;
-  size_t line;            /**< current position in the input, from 1 */
+  size_t line; /**< current position in the input, from 1 */
   size_t column;
   size_t previous_column; /**< column before the last read, return_char uses
                                it to undo a '\n' */
 
-  size_t *indent_stack;   /**< indentation levels, the bottom one is 0 */
-  size_t indent_size;     /**< number of levels on the stack */
+  size_t *indent_stack; /**< indentation levels, the bottom one is 0 */
+  size_t indent_size;   /**< number of levels on the stack */
   size_t indent_capacity;
   size_t pending_dedents; /**< DEDENT tokens still to be returned */
   bool at_line_start;     /**< next token starts a new line */
@@ -167,12 +167,11 @@ static int read_digits(scanner_t *s, dstring_t *ds, int c, size_t line) {
       c = read_char(s);
       if (!isdigit(c)) {
         dstring_free(ds);
-        error_exit(ERR_LEXICAL, line,
-                   "podtrzitko musi byt medzi dvoma cislicami");
+        error_exit(ERR_LEXICAL, line, "Underscore must be between two digits");
       }
     }
     if (!dstring_append(ds, c))
-      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Out of memory");
     c = read_char(s);
   }
   return (c);
@@ -187,7 +186,7 @@ static bool skip_block_comment(scanner_t *s, size_t line) {
   while (depth > 0) {
     int c = read_char(s);
     if (c == EOF) {
-      error_exit(ERR_LEXICAL, line, "neukonceny komentar");
+      error_exit(ERR_LEXICAL, line, "Unterminated comment");
     } else if (c == '\n') {
       had_newline = true;
     } else if (c == '/') {
@@ -228,7 +227,7 @@ static void read_escape(scanner_t *s, dstring_t *ds, size_t line) {
     break;
   default:
     dstring_free(ds);
-    error_exit(ERR_LEXICAL, line, "neznama escape sekvencia");
+    error_exit(ERR_LEXICAL, line, "Unknown escape sequence");
   }
 }
 
@@ -242,16 +241,16 @@ static token_t read_interp_part(scanner_t *s) {
   tok.column = s->column;
 
   if (!dstring_init(&ds))
-    error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+    error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Out of memory");
 
   while (1) {
     int c = read_char(s);
     if (c == EOF) {
       dstring_free(&ds);
-      error_exit(ERR_LEXICAL, tok.line, "neukonceny retazec");
+      error_exit(ERR_LEXICAL, tok.line, "Unterminated string");
     } else if (c == '\n' && !s->interp_multiline) {
       dstring_free(&ds);
-      error_exit(ERR_LEXICAL, tok.line, "neukonceny retazec");
+      error_exit(ERR_LEXICAL, tok.line, "Unterminated string");
     } else if (c == '"') {
       // end of the string; inside """ a single " or "" is just text
       if (!s->interp_multiline) {
@@ -294,7 +293,7 @@ static token_t read_interp_part(scanner_t *s) {
       } else {
         dstring_free(&ds);
         error_exit(ERR_LEXICAL, tok.line,
-                   "za $ musi nasledovat identifikator, { alebo $");
+                   "'$' must be followed by an identifier, '{' or '$'");
       }
       // escape sequences only in single-line strings, """ is raw text
     } else if (c == '\\' && !s->interp_multiline) {
@@ -309,7 +308,7 @@ static token_t read_interp_part(scanner_t *s) {
 static void read_word(dstring_t *ds, int c, scanner_t *s) {
   while (c == '_' || isalnum(c)) {
     if (!dstring_append(ds, c))
-      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Out of memory");
     c = read_char(s);
   }
   return_char(c, s);
@@ -323,7 +322,7 @@ static void skip_after_block_comment(scanner_t *s, bool multiline) {
     c = read_char(s);
   if (multiline && c != '\n' && c != EOF && c != '/')
     error_exit(ERR_SYNTAX, s->line,
-               "za viacriadkovym komentarom nesmu byt dalsie tokeny");
+               "No tokens may follow a multi-line comment on the same line");
   return_char(c, s);
 }
 
@@ -347,7 +346,7 @@ token_t get_next_token(scanner_t *s) {
     tok.line = s->line;
     tok.column = s->column;
     if (!dstring_init(&ds))
-      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Out of memory");
     c = read_char(s);
 
     read_word(&ds, c, s);
@@ -412,7 +411,8 @@ token_t get_next_token(scanner_t *s) {
             saw_tab = false;
           }
         } else
-          error_exit(ERR_SYNTAX, s->line, "riadok nesmie zacinat operatorom");
+          error_exit(ERR_SYNTAX, s->line,
+                     "Line must not start with an operator");
       } else
         saw_tab = true;
       c = read_char(s);
@@ -420,7 +420,7 @@ token_t get_next_token(scanner_t *s) {
     return_char(c, s);
 
     if (saw_tab == true && c != EOF)
-      error_exit(ERR_LEXICAL, s->line, "tabulator v odsadeni");
+      error_exit(ERR_LEXICAL, s->line, "Tab character in indentation");
 
     if (c != EOF) {
       s->at_line_start = false;
@@ -432,7 +432,7 @@ token_t get_next_token(scanner_t *s) {
           size_t *helper_stack = realloc(
               s->indent_stack, (s->indent_capacity * 2) * sizeof(size_t));
           if (helper_stack == NULL)
-            error_exit(ERR_INTERNAL, LINE_UNKNOWN, "chyba prekladaca");
+            error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Out of memory");
 
           s->indent_stack = helper_stack;
           s->indent_capacity = s->indent_capacity * 2;
@@ -452,7 +452,7 @@ token_t get_next_token(scanner_t *s) {
           s->pending_dedents++;
         }
         if (s->indent_stack[s->indent_size - 1] != space_counter) {
-          error_exit(ERR_SYNTAX, s->line, "nespravna uroven odsadenia");
+          error_exit(ERR_SYNTAX, s->line, "Inconsistent indentation level");
         }
         s->pending_dedents--;
         tok.type = TOK_DEDENT;
@@ -489,7 +489,7 @@ token_t get_next_token(scanner_t *s) {
       if (n == '"') {
         if (s->interp_state != INTERP_NONE)
           error_exit(ERR_LEXICAL, tok.line,
-                     "vnorena interpolacia nie je podporovana");
+                     "Nested interpolation is not supported");
 
         int m = read_char(s);
         if (m != '"') {
@@ -502,7 +502,7 @@ token_t get_next_token(scanner_t *s) {
           else {
             return_char(o, s);
             if (!dstring_init(&ds))
-              error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+              error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Out of memory");
 
             tok.type = TOK_STRING_LIT;
             tok.value.string = dstring_take(&ds);
@@ -516,7 +516,7 @@ token_t get_next_token(scanner_t *s) {
         return_char(n, s);
     }
     if (!dstring_init(&ds))
-      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Out of memory");
 
     read_word(&ds, c, s);
 
@@ -551,7 +551,7 @@ token_t get_next_token(scanner_t *s) {
   if (isdigit(c) || leading_dot) {
     is_double = false;
     if (!dstring_init(&ds))
-      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Out of memory");
 
     // 0 can not be followed by another digit
     if (c == '0') {
@@ -560,7 +560,7 @@ token_t get_next_token(scanner_t *s) {
       if (isdigit(n) || n == '_') {
         dstring_free(&ds);
         error_exit(ERR_LEXICAL, tok.line,
-                   "nenulove cislo nemoze zacinat nulou");
+                   "Non-zero number must not start with zero");
       }
       return_char(n, s);
     }
@@ -598,7 +598,7 @@ token_t get_next_token(scanner_t *s) {
       }
       if (!isdigit(c)) {
         dstring_free(&ds);
-        error_exit(ERR_LEXICAL, tok.line, "exponent bez cislic");
+        error_exit(ERR_LEXICAL, tok.line, "Exponent without digits");
       } else
         c = read_digits(s, &ds, c, tok.line);
     }
@@ -631,7 +631,7 @@ token_t get_next_token(scanner_t *s) {
   switch (c) {
   case EOF: {
     if (s->interp_state == INTERP_EXPR)
-      error_exit(ERR_LEXICAL, tok.line, "neukonceny retazec");
+      error_exit(ERR_LEXICAL, tok.line, "Unterminated string");
 
     // the last line has no '\n', end it with EOL first
     if (!s->at_line_start) {
@@ -645,7 +645,7 @@ token_t get_next_token(scanner_t *s) {
 
   case '\n': {
     if (s->interp_state == INTERP_EXPR)
-      error_exit(ERR_LEXICAL, tok.line, "neukonceny retazec");
+      error_exit(ERR_LEXICAL, tok.line, "Unterminated string");
 
     // Inside ( or [ the newline does not end the line. Skip empty and comment
     // lines, the next line has to be indented more than the current level.
@@ -689,11 +689,11 @@ token_t get_next_token(scanner_t *s) {
         return_char(c, s);
 
       if (saw_tab == true && c != EOF)
-        error_exit(ERR_LEXICAL, s->line, "tabulator v odsadeni");
+        error_exit(ERR_LEXICAL, s->line, "Tab character in indentation");
 
       if (space_counter <= s->indent_stack[s->indent_size - 1])
         error_exit(ERR_SYNTAX, s->line,
-                   "pokracovaci riadok musi byt odsadeny viac");
+                   "Continuation line must be indented more");
 
       // the loop stopped on a '/' that is not a comment, so it is division
       if (c == '/') {
@@ -769,7 +769,7 @@ token_t get_next_token(scanner_t *s) {
 
   case '"': {
     if (!dstring_init(&ds))
-      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Out of memory");
 
     c = read_char(s);
     if (c == '"') {
@@ -780,7 +780,7 @@ token_t get_next_token(scanner_t *s) {
           c = read_char(s);
           if (c == EOF) {
             dstring_free(&ds);
-            error_exit(ERR_LEXICAL, tok.line, "neukonceny retazec");
+            error_exit(ERR_LEXICAL, tok.line, "Unterminated string");
           } else if (c == '"') {
             n = read_char(s);
             if (n == '"') {
@@ -817,7 +817,7 @@ token_t get_next_token(scanner_t *s) {
         break;
       if (c == '\n' || c == EOF) {
         dstring_free(&ds);
-        error_exit(ERR_LEXICAL, tok.line, "neukonceny retazec");
+        error_exit(ERR_LEXICAL, tok.line, "Unterminated string");
       }
       if (c == '\\') {
         read_escape(s, &ds, tok.line);
@@ -905,7 +905,7 @@ token_t get_next_token(scanner_t *s) {
       tok.type = TOK_AND;
       return tok;
     }
-    error_exit(ERR_LEXICAL, tok.line, "samotny znak '&' nie je operator");
+    error_exit(ERR_LEXICAL, tok.line, "Single '&' is not an operator");
   }
 
   case '-': {
@@ -915,13 +915,13 @@ token_t get_next_token(scanner_t *s) {
 
   case '@': {
     if (!dstring_init(&ds))
-      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "nedostatok pamate");
+      error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Out of memory");
 
     c = read_char(s);
     read_word(&ds, c, s);
 
     if (strcmp(ds.data, "main") != 0)
-      error_exit(ERR_LEXICAL, tok.line, "za '@' musi nasledovat main");
+      error_exit(ERR_LEXICAL, tok.line, "'@' must be followed by 'main'");
 
     dstring_free(&ds);
     tok.type = TOK_MAIN_ANNOTATION;
@@ -939,5 +939,5 @@ token_t get_next_token(scanner_t *s) {
   default:
     break;
   }
-  error_exit(ERR_LEXICAL, tok.line, "neznamy znak '%c'", c);
+  error_exit(ERR_LEXICAL, tok.line, "Unknown character '%c'", c);
 }
