@@ -82,7 +82,7 @@ Symbol *symtable_insert(Symtable *st, const char *name, Symbol sym) {
   Symbol *new_sym = error_malloc(sizeof *new_sym);
   *new_sym = sym;
 
-  HT_Insert_Return_Values result =
+  HtInsertReturnValues result =
       hashtable_insert(st->scopes[st->count - 1], name, new_sym);
   if (result == HT_ALLOCATION_FAILURE) {
     error_exit(ERR_INTERNAL, LINE_UNKNOWN, "Memory allocation failed");
